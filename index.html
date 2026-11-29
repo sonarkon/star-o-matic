@@ -1,0 +1,1042 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Star-O-Matic</title>
+<style>
+  :root {
+    --sheetbg: #fffaf0;
+    --bg: #f6efe2; --bg2: #efe3cc; --panel: rgba(255, 252, 245, 0.9); --text: #2a1d14; --muted: #7a6a58; --line: #e2d4bb;
+    --accent: #a8322a; --accent-ink: #fff8ec; --gold: #b8862b; --input: #fffaf0; --card: #fbf4e6; --cut: #b3261e; --fold: #2f5fd0;
+    --ok: #2f7d32; --warn: #a66a00; --bad: #c0261b; --sky: radial-gradient(ellipse at 50% 35%, #fff6e2 0%, #ecdcbc 75%); --dots: #c9a86a55;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --sheetbg: #121a3a;
+      --bg: #0b1024; --bg2: #121a3a; --panel: rgba(18, 24, 50, 0.9); --text: #f3ead8; --muted: #a6a3b8; --line: #283158;
+      --accent: #e2a84b; --accent-ink: #1a1206; --gold: #e8c272; --input: #161d40; --card: #141b3c; --cut: #ff7a5e; --fold: #8fb0ff;
+      --ok: #7fd08a; --warn: #f0c060; --bad: #ff7d6e; --sky: radial-gradient(ellipse at 50% 38%, #1d2b62 0%, #0b1024 75%); --dots: #ffffff40;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    color: var(--text); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg);
+    background-image: radial-gradient(1px 1px at 20px 30px, var(--dots), transparent 60%), radial-gradient(1px 1px at 90px 120px, var(--dots), transparent 60%),
+      radial-gradient(1.5px 1.5px at 160px 60px, var(--dots), transparent 60%), radial-gradient(1px 1px at 230px 170px, var(--dots), transparent 60%),
+      linear-gradient(160deg, var(--bg2), var(--bg));
+    background-size: 260px 210px, 260px 210px, 260px 210px, 260px 210px, 100% 100%;
+    display: grid; height: 100vh; grid-template-columns: 310px 1fr 290px; grid-template-rows: auto 1fr;
+    grid-template-areas: "header header header" "design view output";
+  }
+  header { grid-area: header; position: relative; z-index: 30; display: flex; align-items: center; gap: 16px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); backdrop-filter: blur(6px); }
+  header h1 { font: 700 19px/1 Georgia, "Times New Roman", serif; margin: 0; white-space: nowrap; }
+  header h1 .star { color: var(--gold); margin-right: 6px; }
+  header .sp { flex: 1; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: var(--input); }
+  .seg label { margin: 0; padding: 7px 16px; cursor: pointer; color: var(--text); white-space: nowrap; font-size: 14px; }
+  .seg input { display: none; }
+  .seg label:has(input:checked) { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  button { font: inherit; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--input); color: var(--text); cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  .panel { background: var(--panel); overflow: auto; padding: 6px 16px 20px; backdrop-filter: blur(6px); }
+  #design { grid-area: design; border-right: 1px solid var(--line); }
+  #output { grid-area: output; border-left: 1px solid var(--line); }
+  details { border-bottom: 1px solid var(--line); padding: 4px 0 10px; }
+  details:last-of-type { border-bottom: 0; }
+  summary { list-style: none; cursor: pointer; font: 600 12px/1 system-ui, sans-serif; letter-spacing: 1.4px; text-transform: uppercase; color: var(--gold); padding: 12px 0 10px; }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "✦"; display: inline-block; margin-right: 7px; transition: transform .2s; }
+  details:not([open]) summary::before { transform: rotate(-45deg); opacity: .6; }
+  .panel h2 { font: 600 12px/1 system-ui, sans-serif; letter-spacing: 1.4px; text-transform: uppercase; color: var(--gold); margin: 16px 0 10px; }
+  label { display: block; margin-bottom: 9px; color: var(--muted); font-size: 13px; }
+  label input[type=number], label select { display: block; width: 100%; margin-top: 3px; padding: 6px 8px; font: inherit; color: var(--text); background: var(--input); border: 1px solid var(--line); border-radius: 7px; }
+  label input[type=color] { display: block; width: 100%; height: 32px; margin-top: 3px; border: 1px solid var(--line); border-radius: 7px; background: var(--input); padding: 2px; }
+  label.check { display: flex; gap: 8px; align-items: center; color: var(--text); }
+  label.slide { display: grid; grid-template-columns: 1fr 92px 64px; align-items: center; gap: 8px; }
+  label.slide input[type=number] { margin-top: 0; padding: 4px 6px; }
+  input[type=range] { accent-color: var(--accent); width: 100%; margin: 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 10px 11px; font-size: 13px; }
+  .card p { margin: 6px 0 0; }
+  .card .row { display: flex; justify-content: space-between; gap: 8px; }
+  .card .row b { color: var(--text); text-align: right; }
+  .big { font: 700 22px/1.1 Georgia, serif; color: var(--gold); }
+  label.narrow { color: var(--warn); }
+  label.narrow input[type=number] { border-color: var(--warn); box-shadow: 0 0 0 1px var(--warn); }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  .desc { color: var(--muted); font-size: 12.5px; margin: 6px 0 0; }
+  #view { grid-area: view; position: relative; min-width: 0; min-height: 0; background: var(--sky); }
+  #three, #sheet { position: absolute; inset: 0; }
+  #three canvas { display: block; }
+  #plan { position: absolute; inset: 0; overflow: auto; padding: 60px 20px 20px; }
+  #plan svg { display: block; width: 100%; max-width: 1400px; height: auto; margin: 0 auto; box-shadow: 0 6px 28px #0005; border-radius: 3px; }
+  #plan .msg { color: var(--muted); text-align: center; margin-top: 30vh; }
+  #sheet { overflow: auto; padding: 60px 20px 20px; }
+  #view.night #sheet svg { background: #0a0911; }
+  #sheet svg { background: var(--sheetbg); max-width: 100%; height: auto; display: block; margin: 0 auto 14px; border-radius: 6px; box-shadow: 0 4px 20px #0003; }
+  .toolbar { position: absolute; left: 12px; right: 12px; top: 10px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; z-index: 2; }
+  .toolbar > * { pointer-events: auto; }
+  .seg.small label { padding: 5px 14px; font-size: 13px; }
+  .bar { display: flex; gap: 8px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 5px 10px; font-size: 13px; }
+  .bar input[type=range] { width: 130px; }
+  .savegroup { position: relative; display: flex; }
+  .savegroup #save { border-radius: 8px 0 0 8px; min-width: 120px; }
+  .savegroup .caret { border-radius: 0 8px 8px 0; border-left: 1px solid #0003; padding: 7px 10px; }
+  .menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 290px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px; box-shadow: 0 10px 30px #0006; backdrop-filter: blur(8px); }
+  .menu button { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 8px 10px; border-radius: 7px; }
+  .menu button:hover { background: var(--input); }
+  .menu button b { display: block; font-weight: 600; }
+  .menu button span { color: var(--muted); font-size: 12px; }
+  .menu button[aria-checked=true] b::before { content: "✦ "; color: var(--gold); }
+  .tools { display: flex; gap: 8px; align-items: center; }
+  button.icon { display: grid; place-items: center; width: 36px; height: 34px; padding: 0; background: var(--panel); }
+  button.icon[aria-pressed=true] { background: var(--gold); color: #1a1206; border-color: var(--gold); box-shadow: 0 0 14px #ffc46a99; }
+  #view.night { background: radial-gradient(ellipse at 50% 40%, #1a1530 0%, #040409 70%); }
+  #view.night .hint { color: #8a8798; }
+  .hint { position: absolute; left: 14px; bottom: 10px; color: var(--muted); font-size: 12px; z-index: 2; }
+  footer { color: var(--muted); font-size: 12px; margin-top: 18px; }
+  footer a { color: var(--muted); }
+  @media (max-width: 1100px) {
+    body { grid-template-columns: 300px 1fr; grid-template-rows: auto 1fr auto; grid-template-areas: "header header" "design view" "output output"; height: auto; min-height: 100vh; }
+    #view { min-height: 70vh; }
+    #design { max-height: calc(70vh + 60px); }
+    #output { border-left: 0; border-top: 1px solid var(--line); }
+  }
+  @media (max-width: 720px) {
+    body { grid-template-columns: 1fr; grid-template-rows: auto auto 60vh auto; grid-template-areas: "header" "design" "view" "output"; }
+    header { flex-wrap: wrap; }
+    #design { max-height: none; border-right: 0; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="star">✦</span>Star-O-Matic</h1>
+  <div class="seg" role="radiogroup">
+    <label><input type="radio" name="type" value="window" checked> Window star</label>
+    <label><input type="radio" name="type" value="advent"> Advent star</label>
+  </div>
+  <span class="sp"></span>
+  <div class="savegroup">
+    <button class="primary" id="save">Save SVG</button><button class="primary caret" id="saveMenuBtn" aria-label="More formats" aria-haspopup="menu">▾</button>
+    <div class="menu" id="saveMenu" role="menu" hidden>
+      <button type="button" role="menuitem" data-fmt="svg"><b>Cut sheets – SVG</b><span>for the laser: red cut, blue fold</span></button>
+      <button type="button" role="menuitem" data-fmt="pdf"><b>Cut sheets – PDF</b><span>actual size, to print as a template</span></button>
+      <button type="button" role="menuitem" data-fmt="png"><b>Image – PNG</b><span>the 3D view as it is shown</span></button>
+      <button type="button" role="menuitem" data-fmt="drawing"><b>Construction drawing – PDF</b><span>views, pieces with dimensions, assembly (A3)</span></button>
+      <button type="button" role="menuitem" data-fmt="drawpng"><b>Construction drawing – PNG</b><span>the same sheet as an image</span></button>
+    </div>
+  </div>
+</header>
+
+<aside id="design" class="panel">
+  <details open data-type="window">
+    <summary>Star</summary>
+    <label class="slide">Points<input type="range" min="4" max="16" step="1" data-for="wN"><input type="number" id="wN" value="8" min="4" max="16" step="1"></label>
+    <label class="slide">Ø (mm)<input type="range" min="100" max="900" step="10" data-for="wD"><input type="number" id="wD" value="350" min="60" step="10"></label>
+    <label class="slide">Inner Ø (%)<input type="range" min="10" max="80" step="1" data-for="wIn"><input type="number" id="wIn" value="32" min="10" max="80" step="1"></label>
+    <label class="slide">Depth (mm)<input type="range" min="5" max="150" step="1" data-for="wH"><input type="number" id="wH" value="35" min="2" step="1"></label>
+    <p class="desc">Front and back bulge out from the centre and are glued at the edges. Inner Ø sets how slim the points are, depth how far each half stands out.</p>
+  </details>
+  <details open data-type="advent">
+    <summary>Star</summary>
+    <label class="slide">Base edge (mm)<input type="range" min="15" max="120" step="1" data-for="edge"><input type="number" id="edge" value="40" min="10" step="1"></label>
+    <label class="slide">Point length<input type="range" min="20" max="300" step="5" data-for="len"><input type="number" id="len" value="100" min="10" step="5"></label>
+    <label class="check"><input type="checkbox" id="spare"> One spare square point</label>
+    <p class="desc">25 points on a rhombicuboctahedron – 17 square, 8 triangular; the top square stays open for the hanger and the light.</p>
+  </details>
+  <details open>
+    <summary>Pattern</summary>
+    <label>Cut-outs<select id="pat">
+      <option value="sparkle">Sparkles – little stars and dots</option>
+      <option value="dots">Dots</option>
+      <option value="grad">Dots, growing to the edge</option>
+      <option value="stars">Little stars</option>
+      <option value="window">One window per face</option>
+      <option value="none">None</option>
+    </select></label>
+    <label class="slide" id="sizeRow">Size (mm)<input type="range" min="1" max="30" step="0.5" data-for="pSize"><input type="number" id="pSize" value="7" min="1" step="0.5"></label>
+    <label class="slide" id="gapRow">Spacing (mm)<input type="range" min="3" max="50" step="0.5" data-for="pGap"><input type="number" id="pGap" value="14" min="2" step="0.5"></label>
+    <label class="slide" id="marginRow"><span id="marginLbl">Solid border (mm)</span><input type="range" min="0.5" max="20" step="0.5" data-for="pMargin"><input type="number" id="pMargin" value="4" min="0.5" step="0.5"></label>
+    <label data-type="window">On<select id="pSides">
+      <option value="both">Front and back</option>
+      <option value="front">Front only</option>
+    </select></label>
+  </details>
+  <details open>
+    <summary>Paper</summary>
+    <div class="grid2">
+      <label>Material<select id="mat"></select></label>
+      <label>Colour (preview)<input type="color" id="col" value="#e6cfa6"></label>
+    </div>
+    <div class="card" id="matInfo"></div>
+  </details>
+  <details open data-type="window">
+    <summary>Holes</summary>
+    <div class="grid2">
+      <label>Hanger hole Ø (mm)<input type="number" id="wHang" value="3" min="0" step="0.5"></label>
+      <label>Back: cable hole Ø<input type="number" id="wHole" value="0" min="0" step="1"></label>
+    </div>
+  </details>
+</aside>
+
+<main id="view">
+  <div class="toolbar">
+    <div class="seg small" role="radiogroup">
+      <label><input type="radio" name="view" value="3d" checked> 3D</label>
+      <label><input type="radio" name="view" value="2d"> Pieces</label>
+      <label><input type="radio" name="view" value="plan"> Plan</label>
+    </div>
+    <div class="tools">
+    <button type="button" id="spinBtn" class="icon" title="Turn slowly" aria-pressed="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></svg></button>
+    <button type="button" id="lightBtn" class="icon" title="Light view: lit from inside" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></button>
+    <div class="bar" id="explodeBar"><span>Explode</span><input type="range" id="explode" min="0" max="100" value="0"><span id="explodeVal">0 %</span></div>
+    </div>
+  </div>
+  <div id="three"></div>
+  <div id="sheet" hidden></div>
+  <div id="plan" hidden></div>
+  <span class="hint" id="tag">Drag to rotate · wheel to zoom</span>
+</main>
+
+<aside id="output" class="panel">
+  <h2>Output</h2>
+  <div class="grid2">
+    <label>Tab width (mm)<input type="number" id="tab" value="8" min="3" step="1"></label>
+    <label>Fold lines<select id="fold">
+      <option value="score">Score (engrave)</option>
+      <option value="perf">Perforate (cut)</option>
+    </select></label>
+    <label>Sheet width (mm)<input type="number" id="bedW" value="600" min="100" step="10"></label>
+    <label>Sheet height (mm)<input type="number" id="bedH" value="400" min="100" step="10"></label>
+    <label>Sheets available<input type="number" id="sheetsAvail" value="1" min="1" step="1"></label>
+    <label>&nbsp;<button type="button" id="fitBtn" style="width:100%;margin-top:3px">Fit to paper</button></label>
+  </div>
+  <p class="desc" id="fitNote">Fit to paper scales the star to the largest size whose pieces fit on these sheets.</p>
+  <h2>Star</h2>
+  <div class="card" id="info"></div>
+  <h2>Assembly</h2>
+  <p class="desc" data-type="window">1. Fold the lines to the tips as mountains, the lines to the inner corners as valleys.<br>2. Join the pieces of each half with their side tabs.<br>3. Glue the front's edge tabs onto the back.<br>4. Thread the hanger through the hole at the top tip of both halves.</p>
+  <p class="desc" data-type="advent">1. Fold every line the same way and close each point with its side tab.<br>2. Fold the base tabs inward and glue them back to back with the tabs of the neighbouring points.<br>3. The open square on top takes the hanger and the light.</p>
+  <p class="desc">Use the Explode slider in 3D to see how the pieces go together. Light only with LEDs.</p>
+  <footer>
+    © 2026 sonarkon ·
+    <a href="https://github.com/sonarkon/star-o-matic" target="_blank" rel="noopener">Source on GitHub (MIT)</a> ·
+    <a href="https://ko-fi.com/S7Z228X1UL" target="_blank" rel="noopener">☕ Support on Ko-fi</a> ·
+    <a href="#" id="resetLink">Reset settings</a> ·
+    <span id="version"></span><br>
+    Sister of <a href="https://sonarkon.github.io/Kerf-O-Matic-9000/" target="_blank" rel="noopener">Kerf-O-Matic 9000</a>
+  </footer>
+</aside>
+<script>
+const VERSION = '2026.11.29';
+const $ = id => document.getElementById(id);
+const f = v => +v.toFixed(3);
+const Q = 1 + Math.SQRT2;
+const sub = (a, b) => a.map((v, i) => v - b[i]);
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = a => { const l = Math.hypot(...a); return a.map(v => v / l); };
+
+// ---------------------------------------------------------------- papers
+// Guide values: thickness from grammage, the largest star that keeps its shape,
+// and how the folds are best made. Not measured – test a strip first.
+const PAPERS = {
+  p120:  { name: 'Paper 120 g/m²', t: 0.15, glow: 0.5, maxD: 250, light: 'very translucent – glows evenly', fold: 'Score very lightly or perforate; it creases by hand easily.' },
+  vel:   { name: 'Vellum / tracing 110 g/m²', t: 0.11, glow: 0.85, maxD: 300, light: 'milky, glows evenly – classic for lit stars', fold: 'Score lightly; vellum cracks on hard folds, fold slowly.' },
+  c160:  { name: 'Card 160 g/m²', t: 0.2, glow: 0.35, maxD: 350, light: 'translucent in pale colours', fold: 'Score lightly (low power, one pass).' },
+  c220:  { name: 'Card 220 g/m²', t: 0.28, glow: 0.15, maxD: 500, light: 'lets light through the cut-outs only', fold: 'Score the folds; perforation also works well.' },
+  c300:  { name: 'Card 300 g/m²', t: 0.38, glow: 0.05, maxD: 700, light: 'opaque – light only through the cut-outs', fold: 'Score clearly, about a third deep; fold against the scored side.' },
+  pp03:  { name: 'Polypropylene 0.3 mm', t: 0.3, glow: 0.6, maxD: 600, light: 'frosted, glows evenly, weatherproof', fold: 'Score about half deep; folds stay springy.' },
+  pp05:  { name: 'Polypropylene 0.5 mm', t: 0.5, glow: 0.5, maxD: 900, light: 'frosted, glows evenly, weatherproof', fold: 'Score about half deep; use double-sided tape on the tabs.' },
+};
+for (const [k, m] of Object.entries(PAPERS)) $('mat').insertAdjacentHTML('beforeend', `<option value="${k}">${m.name}</option>`);
+$('mat').value = 'c220';
+
+// ---------------------------------------------------------------- advent star (rhombicuboctahedron with 25 points)
+function faces() {
+  const out = [];
+  const add = pts => {
+    const c = pts.reduce((a, p) => a.map((v, i) => v + p[i] / pts.length), [0, 0, 0]);
+    const n = norm(c), u = norm(sub(pts[0], c)), w = cross(n, u);
+    pts.sort((p, q) => Math.atan2(dot(sub(p, c), w), dot(sub(p, c), u)) - Math.atan2(dot(sub(q, c), w), dot(sub(q, c), u)));
+    out.push({ pts, c, n, kind: pts.length === 4 ? 'sq' : 'tri' });
+  };
+  for (let k = 0; k < 3; k++) for (const s of [1, -1]) {
+    const pts = [];
+    for (const a of [1, -1]) for (const b of [1, -1]) { const p = [0, 0, 0]; p[k] = s * Q; p[(k + 1) % 3] = a; p[(k + 2) % 3] = b; pts.push(p); }
+    add(pts);
+  }
+  for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) for (const si of [1, -1]) for (const sj of [1, -1]) {
+    const k = 3 - i - j, pts = [];
+    for (const [ci, cj] of [[si * Q, sj], [si, sj * Q]]) for (const ck of [1, -1]) { const p = [0, 0, 0]; p[i] = ci; p[j] = cj; p[k] = ck; pts.push(p); }
+    add(pts);
+  }
+  for (const sx of [1, -1]) for (const sy of [1, -1]) for (const sz of [1, -1]) add([[sx * Q, sy, sz], [sx, sy * Q, sz], [sx, sy, sz * Q]]);
+  return out;
+}
+// all tips on one sphere; the square face on top stays open
+function adventStar(p) {
+  const s = p.edge / 2, F = faces().map(fc => ({ ...fc, pts: fc.pts.map(q => q.map(v => v * s)), c: fc.c.map(v => v * s) }));
+  const dSq = p.edge * Q / 2, dTri = Math.hypot(...F.find(x => x.kind === 'tri').c), T = dSq + p.len;
+  for (const fc of F) { fc.tip = fc.n.map(v => v * T); fc.open = fc.kind === 'sq' && fc.n[1] > 0.99; }
+  return { F, T, sSq: Math.hypot(T - dSq, p.edge / Math.SQRT2), sTri: Math.hypot(T - dTri, p.edge / Math.sqrt(3)) };
+}
+// A tab glued onto a face must stay inside it: at a corner with angle `ang` (between the
+// tab's edge and the face's other edge) its end is drawn in by width / tan(ang). Where an
+// edge is too short for that, the tab gets narrower instead of sticking out.
+const insetFor = (ang, w) => ang >= Math.PI / 2 - 1e-6 ? 0.5 : w / Math.tan(Math.max(ang, 0.02)) + 0.5;
+function fitTab(L, i0, i1, w) {
+  const k = i0 + i1 > 0.85 * L ? 0.85 * L / (i0 + i1) : 1;
+  return [i0 * k, i1 * k, w * k];
+}
+// one point, flat: a fan of n triangles around the tip, a side tab and base tabs
+function pointNet(n, s, a, p) {
+  const alpha = 2 * Math.asin(a / 2 / s), start = Math.PI / 2 - n * alpha / 2, tw = p.tab;
+  const B = []; for (let k = 0; k <= n; k++) B.push([s * Math.cos(start + k * alpha), s * Math.sin(start + k * alpha)]);
+  const A = [0, 0];
+  const tab = (P, R, inset) => {
+    const dx = R[0] - P[0], dy = R[1] - P[1], L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L, nx = uy, ny = -ux;
+    const [i0, i1, w] = fitTab(L, inset[0], inset[1], tw);
+    return [[P[0] + ux * i0 + nx * w, P[1] + uy * i0 + ny * w], [R[0] - ux * i1 + nx * w, R[1] - uy * i1 + ny * w]];
+  };
+  // side tab: glued under the neighbouring triangle (apex angle alpha, base angles beta);
+  // base tabs: folded inward at the core face, drawn in by the face's corner angle
+  const beta = (Math.PI - alpha) / 2, corner = Math.PI - 2 * Math.PI / n, ib = tw / Math.tan(corner / 2) + 0.5;
+  const poly = [A], side = tab(A, B[0], [insetFor(alpha, tw), insetFor(beta, tw)]);
+  poly.push(side[0], side[1], B[0]);
+  for (let k = 0; k < n; k++) { const t = tab(B[k], B[k + 1], [ib, ib]); poly.push(t[0], t[1], B[k + 1]); }
+  const folds = [[A, B[0]]];
+  for (let k = 1; k < n; k++) folds.push([A, B[k]]);
+  for (let k = 0; k < n; k++) folds.push([B[k], B[k + 1]]);
+  const decor = [];
+  for (let k = 0; k < n; k++) decor.push(...patternTri(A, B[k], B[k + 1], p, 11 + k, 0, { ac: k === n - 1 }));
+  const tris = []; for (let k = 0; k < n; k++) tris.push([A, B[k], B[k + 1]]);
+  return { poly, folds, decor, tris };
+}
+
+// ---------------------------------------------------------------- window star
+// Two halves, each a pleated star whose centre stands out by the depth: tips (R) and
+// inner corners (r) in one plane, the centre H above it. Unfolded, the 2N triangles
+// need more than 360° once the half bulges, so a half is cut in pieces of at most
+// ~320°, split along valley folds (to inner corners), joined by the side tabs.
+const W_MAX = 320 * Math.PI / 180;
+function wVerts(p) {
+  const N = p.wN, R = p.wD / 2, r = R * p.wIn / 100, V = [];
+  for (let k = 0; k < 2 * N; k++) { const th = Math.PI / 2 + Math.PI / N + k * Math.PI / N; V.push([(k % 2 ? R : r) * Math.cos(th), (k % 2 ? R : r) * Math.sin(th)]); }
+  return V;   // starts at an inner corner; the last vertex is the top tip
+}
+function wAngles(p) {
+  const V = wVerts(p), H = p.wH, n = V.length, d = V.map(v => Math.hypot(v[0], v[1], H));
+  const ang = V.map((v, k) => { const w = V[(k + 1) % n]; return Math.acos(Math.min(1, (v[0] * w[0] + v[1] * w[1] + H * H) / (d[k] * d[(k + 1) % n]))); });
+  return { V, d, ang, n, total: ang.reduce((x, y) => x + y, 0) };
+}
+function wGroups(p) {
+  const { n, total } = wAngles(p), N = n / 2, m = Math.min(N, Math.max(1, Math.ceil(total / W_MAX))), groups = [];
+  let k = 0;
+  for (let g = 0; g < m; g++) { const pts = Math.round(N * (g + 1) / m) - Math.round(N * g / m); groups.push([k, k + 2 * pts]); k += 2 * pts; }
+  return groups;
+}
+function windowNets(p, back) {
+  const { V, d, ang, n } = wAngles(p), tw = p.tab, C = [0, 0], rh = back && p.wHole > 0 ? p.wHole / 2 : 0;
+  const tab = (a, b, inside, i0, i1) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L;
+    let nx = uy, ny = -ux; if ((inside[0] - a[0]) * nx + (inside[1] - a[1]) * ny > 0) { nx = -nx; ny = -ny; }
+    const [j0, j1, w] = fitTab(L, i0, i1, tw);
+    return [[a[0] + ux * j0 + nx * w, a[1] + uy * j0 + ny * w], [b[0] - ux * j1 + nx * w, b[1] - uy * j1 + ny * w]];
+  };
+  const angAt = (q, a, b) => { const u = [a[0] - q[0], a[1] - q[1]], v = [b[0] - q[0], b[1] - q[1]]; return Math.acos(Math.max(-1, Math.min(1, (u[0] * v[0] + u[1] * v[1]) / (Math.hypot(...u) * Math.hypot(...v))))); };
+  const pattern = !back || p.pSides === 'both';
+  return wGroups(p).map(([k0, k1]) => {
+    const span = ang.slice(k0, k1).reduce((x, y) => x + y, 0), P = [];
+    let phi = -Math.PI / 2 - span / 2;
+    for (let k = k0; k <= k1; k++) { const dk = d[k % n]; P.push([dk * Math.cos(phi), dk * Math.sin(phi)]); phi += ang[k % n]; }
+    const m = P.length - 1;
+    // tabs meeting at a corner must not overlap: inset tw / tan(outside angle / 2)
+    const inset = j => {
+      if (j === 0 || j === m) return tw * 0.6;
+      const out = 2 * Math.PI - angAt(P[j], C, P[j - 1]) - angAt(P[j], C, P[j + 1]);
+      return out < Math.PI ? tw / Math.tan(out / 2) + 1 : tw * 0.6;
+    };
+    const at = (q, r) => { const l = Math.hypot(q[0], q[1]); return [q[0] * r / l, q[1] * r / l]; };
+    const poly = [];
+    if (rh) for (let j = m; j >= 0; j--) poly.push(at(P[j], rh)); else poly.push(C);
+    // side tab: glued under the previous piece's last triangle (centre, V[k0-1], V[k0])
+    const kp = (k0 - 1 + n) % n, e = Math.hypot(V[kp][0] - V[k0 % n][0], V[kp][1] - V[k0 % n][1]), d0 = d[k0 % n], dp = d[kp];
+    const angV = Math.acos(Math.max(-1, Math.min(1, (d0 * d0 + e * e - dp * dp) / (2 * d0 * e))));
+    const side = tab(rh ? at(P[0], rh) : C, P[0], P[1], insetFor(ang[kp], tw), insetFor(angV, tw)); poly.push(side[0], side[1], P[0]);
+    for (let j = 0; j < m; j++) {
+      // edge tabs: glued onto the back's matching triangle (same angles as this one)
+      if (!back) { const t = tab(P[j], P[j + 1], C, Math.max(inset(j), insetFor(angAt(P[j], C, P[j + 1]), tw)), Math.max(inset(j + 1), insetFor(angAt(P[j + 1], C, P[j]), tw))); poly.push(t[0], t[1]); }
+      poly.push(P[j + 1]);
+    }
+    const from = q => rh ? at(q, rh) : C, folds = [];
+    for (let j = 0; j < m; j++) folds.push([from(P[j]), P[j]]);
+    if (!back) for (let j = 0; j < m; j++) folds.push([P[j], P[j + 1]]);
+    const decor = [];
+    if (pattern) for (let j = 0; j < m; j++) decor.push(...patternTri(C, P[j], P[j + 1], p, 7 + k0 + j, rh, { bc: back, ac: j === m - 1 }));
+    if (p.wHang > 0 && n - 1 > k0 && n - 1 < k1) {          // hanger hole on the ridge to the top tip
+      const tp = P[n - 1 - k0], t = 1 - Math.max(p.wHang * 2.5, 8) / d[n - 1];
+      decor.push(`<circle cx="${f(tp[0] * t)}" cy="${f(tp[1] * t)}" r="${f(p.wHang / 2)}"/>`);
+    }
+    const tris = []; for (let j = 0; j < m; j++) tris.push([C, P[j], P[j + 1]]);
+    return { poly, folds, decor, tris, k0, k1 };
+  });
+}
+
+// ---------------------------------------------------------------- cut-out patterns
+// Fill one triangle (apex A, base B–C) with cut-outs, keeping a solid border of the
+// given width along all three edges (folds, outline) and the apex region solid.
+const shape = {
+  circle: (x, y, r) => `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}"/>`,
+  sparkle: (x, y, s) => { const c = s * 0.16; return `<path d="M${f(x)},${f(y - s)} Q${f(x + c)},${f(y - c)} ${f(x + s)},${f(y)} Q${f(x + c)},${f(y + c)} ${f(x)},${f(y + s)} Q${f(x - c)},${f(y + c)} ${f(x - s)},${f(y)} Q${f(x - c)},${f(y - c)} ${f(x)},${f(y - s)}Z"/>`; },
+  star5: (x, y, r, rot) => { let d = ''; for (let i = 0; i < 10; i++) { const a = rot + i * Math.PI / 5 - Math.PI / 2, rr = i % 2 ? r * 0.42 : r; d += `${i ? 'L' : 'M'}${f(x + rr * Math.cos(a))},${f(y + rr * Math.sin(a))}`; } return `<path d="${d}Z"/>`; },
+};
+// glued: which edges have a tab glued under them ({ ab, ac, bc }); there the border is
+// at least the tab width plus 0.5 mm, so no cut-out lies over a glue area
+const tabBorder = p => p.tab + 0.5;
+function patternTri(A, B, C, p, seed, keepR = 0, glued = {}) {
+  const out = [], m = p.pMargin, mAB = glued.ab ? Math.max(m, tabBorder(p)) : m, mAC = glued.ac ? Math.max(m, tabBorder(p)) : m, mBC = glued.bc ? Math.max(m, tabBorder(p)) : m;
+  if (p.pat === 'none') return out;
+  const L = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const dLine = (q, a, b) => Math.abs((q[0] - a[0]) * (b[1] - a[1]) - (q[1] - a[1]) * (b[0] - a[0])) / L(a, b);
+  const area2 = (B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1]);
+  const inside = q => {
+    const s1 = ((B[0] - A[0]) * (q[1] - A[1]) - (q[0] - A[0]) * (B[1] - A[1])) / area2, s2 = ((q[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (q[1] - A[1])) / area2;
+    return s1 >= 0 && s2 >= 0 && s1 + s2 <= 1;
+  };
+  const h = dLine(A, B, C), apexClear = Math.max(2 * m, 0.14 * h, keepR + m);
+  const ok = (q, r) => inside(q) && dLine(q, A, B) >= r + mAB && dLine(q, A, C) >= r + mAC && dLine(q, B, C) >= r + mBC && L(A, q) >= apexClear + r;
+  if (p.pat === 'window') {
+    // the triangle with each edge moved inward by its own border: intersect the offset lines
+    const cen = [(A[0] + B[0] + C[0]) / 3, (A[1] + B[1] + C[1]) / 3];
+    const off = (a, b, d) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy); let nx = -dy / l, ny = dx / l; if ((cen[0] - a[0]) * nx + (cen[1] - a[1]) * ny < 0) { nx = -nx; ny = -ny; } return [[a[0] + nx * d, a[1] + ny * d], [dx, dy]]; };
+    const cut = ([p1, d1], [p2, d2]) => { const den = d1[0] * d2[1] - d1[1] * d2[0], t = ((p2[0] - p1[0]) * d2[1] - (p2[1] - p1[1]) * d2[0]) / den; return [p1[0] + d1[0] * t, p1[1] + d1[1] * t]; };
+    const lAB = off(A, B, mAB), lAC = off(A, C, mAC), lBC = off(B, C, mBC);
+    const W3 = [cut(lAB, lAC), cut(lAB, lBC), cut(lAC, lBC)];
+    const a2 = (W3[1][0] - W3[0][0]) * (W3[2][1] - W3[0][1]) - (W3[2][0] - W3[0][0]) * (W3[1][1] - W3[0][1]);
+    if (Math.sign(a2) === Math.sign(area2) && W3.every(inside) && Math.abs(a2) > Math.abs(area2) * 0.02)
+      out.push(`<polygon points="${W3.map(V => `${f(V[0])},${f(V[1])}`).join(' ')}"/>`);
+    return out;
+  }
+  if (p.pat === 'sparkle') {
+    let s = seed * 9301 + 49297; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    const want = Math.max(1, Math.round(Math.abs(area2) / 2 / (p.pGap * p.pGap) * 1.1)), placed = [];
+    for (let tries = 0; placed.length < want && tries < want * 60; tries++) {
+      let u = rnd(), v = rnd(); if (u + v > 1) { u = 1 - u; v = 1 - v; }
+      const q = [A[0] + u * (B[0] - A[0]) + v * (C[0] - A[0]), A[1] + u * (B[1] - A[1]) + v * (C[1] - A[1])];
+      const big = rnd() < 0.45, r = (big ? 0.5 + rnd() * 0.5 : 0.18 + rnd() * 0.15) * p.pSize;
+      if (!ok(q, r) || placed.some(o => L(o, q) < o[2] + r + m)) continue;
+      placed.push([q[0], q[1], r]); out.push(big ? shape.sparkle(q[0], q[1], r) : shape.circle(q[0], q[1], r));
+    }
+    return out;
+  }
+  // grid patterns: hexagonal rows parallel to the base
+  const ux = (C[0] - B[0]) / L(B, C), uy = (C[1] - B[1]) / L(B, C);
+  let vx = -uy, vy = ux; if ((A[0] - B[0]) * vx + (A[1] - B[1]) * vy < 0) { vx = -vx; vy = -vy; }
+  const g = p.pGap, rowH = g * Math.sqrt(3) / 2, rot = Math.atan2(vy, vx) + Math.PI / 2 - Math.PI / 2;
+  for (let j = 0; j * rowH <= h; j++) for (let i = -1; i * g <= L(B, C) + g; i++) {
+    const a = i * g + (j % 2 ? g / 2 : 0), b = j * rowH + m + p.pSize / 2;
+    const q = [B[0] + ux * a + vx * b, B[1] + uy * a + vy * b];
+    const t = dLine(q, B, C) / h;                            // 0 at the base, 1 at the apex
+    const r = p.pat === 'grad' ? p.pSize / 2 * (1 - 0.8 * t) : p.pSize / 2;
+    if (r < 0.4 || !ok(q, r)) continue;
+    out.push(p.pat === 'stars' ? shape.star5(q[0], q[1], r, Math.atan2(-vx, vy)) : shape.circle(q[0], q[1], r));
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- layout on sheets
+// The pieces of a star (nets, not yet placed).
+function starPieces(p) {
+  const pieces = [];
+  const add = (kind, net, count) => {
+    const xs = net.poly.map(q => q[0]), ys = net.poly.map(q => q[1]);
+    const bb = { x0: Math.min(...xs), y0: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+    let area = 0; net.poly.forEach((q, i) => { const r = net.poly[(i + 1) % net.poly.length]; area += q[0] * r[1] - r[0] * q[1]; });
+    for (let i = 0; i < count; i++) pieces.push({ kind, net, bb, area: Math.abs(area) / 2 });
+  };
+  let S = null;
+  if (p.type === 'window') { for (const nt of windowNets(p, false)) add('front', nt, 1); for (const nt of windowNets(p, true)) add('back', nt, 1); }
+  else { S = adventStar(p); add('sq', pointNet(4, S.sSq, p.edge, p), 17 + (p.spare ? 1 : 0)); add('tri', pointNet(3, S.sTri, p.edge, p), 8); }
+  return { S, pieces };
+}
+
+// ---- nesting: each piece is rasterised (a cell is taken if the piece reaches into it, plus
+// half the gap), tried in several rotations and put at the first free place from the top left
+// of the first sheet with room – so fan-shaped pieces interlock instead of sitting in boxes.
+const GAP = 3;
+function rasterize(poly, ang, cell) {
+  const c = Math.cos(ang), s = Math.sin(ang), pts = poly.map(([x, y]) => [x * c - y * s, x * s + y * c]);
+  const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]), pad = GAP / 2 + cell;
+  const ox = Math.min(...xs) - pad, oy = Math.min(...ys) - pad;
+  const W = Math.ceil((Math.max(...xs) - ox + pad) / cell), H = Math.ceil((Math.max(...ys) - oy + pad) / cell), reach = cell * 0.71 + GAP / 2;
+  const n = pts.length, rows = [];
+  const near = (x, y) => {
+    let inside = false, d2 = Infinity;
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const [ax, ay] = pts[j], [bx, by] = pts[i];
+      if ((by > y) !== (ay > y) && x < (ax - bx) * (y - by) / (ay - by) + bx) inside = !inside;
+      const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+      d2 = Math.min(d2, (ax + t * dx - x) ** 2 + (ay + t * dy - y) ** 2);
+    }
+    return inside || d2 <= reach * reach;
+  };
+  for (let j = 0; j < H; j++) {
+    const spans = []; let start = -1;
+    for (let i = 0; i <= W; i++) {
+      const on = i < W && near(ox + (i + 0.5) * cell, oy + (j + 0.5) * cell);
+      if (on && start < 0) start = i; else if (!on && start >= 0) { spans.push([start, i - 1]); start = -1; }
+    }
+    rows.push(spans);
+  }
+  return { W, H, rows, ox, oy, ang };
+}
+function nest(pieces, bedW, bedH) {
+  const cell = Math.max(1.5, Math.min(bedW, bedH) / 160), Gw = Math.floor(bedW / cell), Gh = Math.floor(bedH / cell);
+  const steps = pieces.length <= 8 ? 12 : 8, cache = new Map(), sheets = [];
+  const rastersOf = net => {
+    if (!cache.has(net)) { const list = []; for (let k = 0; k < steps; k++) { const r = rasterize(net.poly, k * 2 * Math.PI / steps, cell); if (r.W <= Gw && r.H <= Gh) list.push(r); } cache.set(net, list); }
+    return cache.get(net);
+  };
+  // free run to the right of each cell: a row span fits where the run is long enough
+  const newSheet = () => { const run = new Int32Array(Gw * Gh); for (let j = 0; j < Gh; j++) for (let i = 0; i < Gw; i++) run[j * Gw + i] = Gw - i; return { run, items: [] }; };
+  const fits = (run, R, px, py) => {
+    for (let r = 0; r < R.H; r++) { const base = (py + r) * Gw + px; for (const [a, b] of R.rows[r]) if (run[base + a] < b - a + 1) return false; }
+    return true;
+  };
+  const occupy = (run, R, px, py) => {
+    for (let r = 0; r < R.H; r++) {
+      const j = py + r, base = j * Gw;
+      for (const [a, b] of R.rows[r]) for (let i = px + a; i <= px + b; i++) run[base + i] = 0;
+      for (let i = Gw - 1; i >= 0; i--) if (run[base + i]) run[base + i] = i === Gw - 1 ? 1 : run[base + i + 1] + 1;
+    }
+  };
+  const order = [...pieces].sort((u, v) => v.area - u.area);
+  for (const pc of order) {
+    const Rs = rastersOf(pc.net);
+    if (!Rs.length) return null;                               // does not fit on a sheet in any rotation
+    let placed = false;
+    for (let si = 0; si <= sheets.length && !placed; si++) {
+      if (si === sheets.length) sheets.push(newSheet());
+      const sh = sheets[si];
+      let best = null;
+      for (const R of Rs) {
+        search: for (let py = 0; py + R.H <= Gh; py++) for (let px = 0; px + R.W <= Gw; px++) {
+          if (best && (py > best.py || (py === best.py && px >= best.px))) break search;
+          if (fits(sh.run, R, px, py)) { best = { R, px, py }; break search; }
+        }
+      }
+      if (best) {
+        occupy(sh.run, best.R, best.px, best.py);
+        sh.items.push({ ...pc, x: best.px * cell - best.R.ox, y: best.py * cell - best.R.oy, rot: best.R.ang * 180 / Math.PI });
+        placed = true;
+      } else if (!sh.items.length) return null;
+    }
+  }
+  return sheets.map(sh => sh.items);
+}
+function layout(p) {
+  const { S, pieces } = starPieces(p);
+  return { S, sheets: nest(pieces, p.bedW, p.bedH), pieces };
+}
+// Fit to paper: the largest star (scaled as a whole) whose pieces fit on the given number of sheets
+function fitToPaper() {
+  const p = params(), want = Math.max(1, Math.round(+$('sheetsAvail').value || 1));
+  const scaled = k => p.type === 'window' ? { ...p, wD: p.wD * k, wH: p.wH * k } : { ...p, edge: p.edge * k, len: p.len * k };
+  const ok = k => { const sh = nest(starPieces(scaled(k)).pieces, p.bedW, p.bedH); return sh && sh.length <= want; };
+  let lo = 0.05, hi = 1;
+  if (ok(1)) { hi = 2; while (ok(hi) && hi < 64) { lo = hi; hi *= 2; } lo = Math.max(lo, 1); }
+  else while (!ok(lo) && lo > 0.005) lo /= 2;
+  if (!ok(lo)) return null;
+  for (let i = 0; i < 14; i++) { const mid = (lo + hi) / 2; if (ok(mid)) lo = mid; else hi = mid; }
+  // round down to tidy values that still fit
+  if (p.type === 'window') {
+    let d = Math.floor(p.wD * lo / 5) * 5; const h = Math.max(1, Math.round(p.wH * d / p.wD));
+    while (d > 20 && !(nest(starPieces({ ...p, wD: d, wH: h }).pieces, p.bedW, p.bedH)?.length <= want)) d -= 5;
+    $('wD').value = d; $('wH').value = Math.max(1, Math.round(p.wH * d / p.wD));
+  } else {
+    let e = Math.floor(p.edge * lo * 2) / 2; const ratio = p.len / p.edge;
+    while (e > 5 && !(nest(starPieces({ ...p, edge: e, len: Math.round(e * ratio) }).pieces, p.bedW, p.bedH)?.length <= want)) e -= 0.5;
+    $('edge').value = e; $('len').value = Math.round(e * ratio);
+  }
+  for (const r of document.querySelectorAll('input[type=range][data-for]')) r.value = $(r.dataset.for).value;
+  return want;
+}
+function pieceSvg(pc, p) {
+  const tr = `translate(${f(pc.x)},${f(pc.y)})${pc.rot ? ` rotate(${f(pc.rot)})` : ''}`, P = pts => pts.map(q => `${f(q[0])},${f(q[1])}`).join(' ');
+  let cut = `<polygon points="${P(pc.net.poly)}"/><g class="holes">${pc.net.decor.join('')}</g>`, fold = '';
+  for (const [a, b] of pc.net.folds) {
+    if (p.fold === 'score') fold += `<line x1="${f(a[0])}" y1="${f(a[1])}" x2="${f(b[0])}" y2="${f(b[1])}"/>`;
+    else {                                                     // perforation: 2 mm cut, 1.5 mm bridge
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
+      for (let t = 1.5; t + 2 <= L - 1.5; t += 3.5) cut += `<line x1="${f(a[0] + ux * t)}" y1="${f(a[1] + uy * t)}" x2="${f(a[0] + ux * (t + 2))}" y2="${f(a[1] + uy * (t + 2))}"/>`;
+    }
+  }
+  return { cut: `<g transform="${tr}">${cut}</g>`, fold: fold ? `<g transform="${tr}">${fold}</g>` : '' };
+}
+const shade = (hex, k) => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
+function sheetSvg(list, p, forFile) {
+  const cuts = [], folds = [];
+  for (const pc of list) { const s = pieceSvg(pc, p); cuts.push(s.cut); if (s.fold) folds.push(s.fold); }
+  const print = forFile === 'print', cutCol = print ? '#000000' : forFile ? '#ff0000' : 'var(--cut)', foldCol = print ? '#555555' : forFile ? '#0000ff' : 'var(--fold)';
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${p.bedW}mm" height="${p.bedH}mm" viewBox="0 0 ${p.bedW} ${p.bedH}">` +
+    (forFile ? '' : `<style>.holes{fill:${p.light ? '#ffd27a' : 'var(--sheetbg)'}}</style>`) +
+    `<g id="cut" inkscape:groupmode="layer" inkscape:label="Cut" fill="${forFile ? 'none' : p.light ? shade(p.col, 0.35) : p.col}" stroke="${cutCol}" stroke-width="${print ? 0.25 : forFile ? 0.1 : 0.35}">${cuts.join('')}</g>` +
+    (folds.length ? `<g id="fold" inkscape:groupmode="layer" inkscape:label="Fold (score)" fill="none" stroke="${foldCol}" stroke-width="${print ? 0.2 : forFile ? 0.1 : 0.35}"${print ? ' stroke-dasharray="2 1.5"' : ''}>${folds.join('')}</g>` : '') + `</svg>`;
+}
+
+// ---------------------------------------------------------------- 3D preview with explode
+let three = null;
+function load(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.append(s); }); }
+async function init3d() {
+  await load('https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js');
+  await load('https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js');
+  const box = $('three'), renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(devicePixelRatio); box.append(renderer.domElement);
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(35, 1, 1, 10000);
+  const hemi = new THREE.HemisphereLight(0xfff4e0, 0x202040, 0.75); scene.add(hemi);
+  const dl = new THREE.DirectionalLight(0xffffff, 0.55); dl.position.set(1, 2, 3); scene.add(dl);
+  const controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.autoRotate = $('spinBtn').getAttribute('aria-pressed') === 'true'; controls.autoRotateSpeed = 0.8;
+  three = { renderer, scene, camera, controls, group: new THREE.Group(), key: '', hemi, dir: dl };
+  scene.add(three.group);
+  const size = () => { const r = box.getBoundingClientRect(); if (!r.width) return; renderer.setSize(r.width, r.height); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); };
+  new ResizeObserver(size).observe(box); size();
+  (function loop() { requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); })();
+  update3d();
+}
+// Pieces as separate meshes, each with its own tint and the direction it moves when
+// exploded. Every 3D triangle has a flat twin in its net (same size), so the net's
+// cut-outs map onto it through UVs: a mask texture per net makes them holes.
+function pieces3d(p) {
+  const list = [];
+  const push = (tris3, net, move, tint, tabs = []) => {
+    const xs = net.poly.map(q => q[0]), ys = net.poly.map(q => q[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0;
+    const pos = [], uv = [];
+    tris3.forEach((t3, i) => {
+      let t2 = net.tris[i], tt = t3;
+      // outward winding: the normal points away from the centre of the star
+      const nrm = cross(sub(tt[1], tt[0]), sub(tt[2], tt[0])), c = tt.reduce((a, q) => a.map((v, j) => v + q[j] / 3), [0, 0, 0]);
+      if (dot(nrm, c) < 0) { tt = [tt[0], tt[2], tt[1]]; t2 = [t2[0], t2[2], t2[1]]; }
+      for (let j = 0; j < 3; j++) { pos.push(...tt[j]); uv.push((t2[j][0] - x0) / w, 1 - (t2[j][1] - y0) / h); }
+    });
+    list.push({ pos, uv, net, box: [x0, y0, w, h], move, tint, tabs });
+  };
+  // a tab on the edge a→b, folded towards the point `to` (in the plane through the edge and that point)
+  const tw = p.tab;
+  const tab3 = (a, b, to, i0, i1) => {
+    const e = sub(b, a), L = Math.hypot(...e), u = e.map(v => v / L);
+    const w = sub(to, a), along = dot(w, u), dv = norm(w.map((v, i) => v - u[i] * along));
+    const [j0, j1, wd] = fitTab(L, i0, i1, tw);
+    const A = a.map((v, i) => v + u[i] * j0), B = b.map((v, i) => v - u[i] * j1);
+    return [A, B, B.map((v, i) => v + dv[i] * wd), A.map((v, i) => v + dv[i] * wd)];
+  };
+  const ang3 = (q, a, b) => { const u = norm(sub(a, q)), v = norm(sub(b, q)); return Math.acos(Math.max(-1, Math.min(1, dot(u, v)))); };
+  if (p.type === 'window') {
+    const { V } = wAngles(p), n = V.length, R = p.wD / 2, nets = { 1: windowNets(p, false), [-1]: windowNets(p, true) };
+    const v3 = k => [V[(k + n) % n][0], V[(k + n) % n][1], 0];
+    wGroups(p).forEach(([k0, k1], gi) => {
+      for (const side of [1, -1]) {
+        const tris3 = [];
+        for (let k = k0; k < k1; k++) { const a = V[k % n], b = V[(k + 1) % n]; tris3.push([[0, 0, side * p.wH], [a[0], a[1], 0], [b[0], b[1], 0]]); }
+        const mid = V[Math.floor((k0 + k1) / 2) % n], dir = norm([mid[0], mid[1], 0]), apex = [0, 0, side * p.wH];
+        // the side tab goes under the neighbouring piece; the front's edge tabs onto the back
+        const tabs = [tab3(apex, v3(k0), v3(k0 - 1), insetFor(ang3(apex, v3(k0), v3(k0 - 1)), tw), insetFor(ang3(v3(k0), apex, v3(k0 - 1)), tw))];
+        if (side > 0) for (let k = k0; k < k1; k++) {
+          const a = v3(k), b = v3(k + 1), c = [0, 0, -p.wH];
+          tabs.push(tab3(a, b, c, insetFor(ang3(a, b, c), tw), insetFor(ang3(b, a, c), tw)));
+        }
+        push(tris3, nets[side][gi], [dir[0] * R * 0.25, dir[1] * R * 0.25, side * R * 0.7], (side > 0 ? 0 : 2) + gi, tabs);
+      }
+    });
+  } else {
+    const S = adventStar(p), nets = { sq: pointNet(4, S.sSq, p.edge, p), tri: pointNet(3, S.sTri, p.edge, p) };
+    S.F.forEach((fc, i) => {
+      if (fc.open) return;
+      const tris3 = [];
+      const np = fc.pts.length, key = q => q.map(v => v.toFixed(3)).join(',');
+      for (let j = 0; j < np; j++) tris3.push([fc.tip, fc.pts[j], fc.pts[(j + 1) % np]]);
+      // base tabs fold inward into the plane halfway between this face and its neighbour (glued back to back
+      // with the neighbour's tab); the side tab goes inside the point, under its neighbouring triangle
+      const tabs = [tab3(fc.tip, fc.pts[0], fc.pts[np - 1], insetFor(ang3(fc.tip, fc.pts[0], fc.pts[np - 1]), tw), insetFor(ang3(fc.pts[0], fc.tip, fc.pts[np - 1]), tw))];
+      const ib = tw / Math.tan((Math.PI - 2 * Math.PI / np) / 2) + 0.5;
+      for (let j = 0; j < np; j++) {
+        const a = fc.pts[j], b = fc.pts[(j + 1) % np];
+        const g = S.F.find(o => o !== fc && o.pts.some(q => key(q) === key(a)) && o.pts.some(q => key(q) === key(b)));
+        const mid = a.map((v, i) => (v + b[i]) / 2), inward = norm(fc.n.map((v, i) => -(v + (g ? g.n[i] : v)) - fc.n[i] * 0.08));
+        tabs.push(tab3(a, b, mid.map((v, i) => v + inward[i] * 10), ib, ib));
+      }
+      push(tris3, nets[fc.kind], fc.n.map(v => v * S.T * 0.55), fc.kind === 'sq' ? i % 3 : 3, tabs);
+    });
+  }
+  return list;
+}
+// the cut-outs of a net as a mask: white paper, black holes (alphaMap reads green)
+const texCache = new Map();
+function holeTexture(net, box) {
+  if (texCache.has(net)) return texCache.get(net);
+  const [x0, y0, w, h] = box, k = Math.min(2048 / w, 2048 / h, 10), cv = document.createElement('canvas');
+  cv.width = Math.ceil(w * k); cv.height = Math.ceil(h * k);
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.setTransform(k, 0, 0, k, -x0 * k, -y0 * k); ctx.fillStyle = '#000';
+  const num = (el, a) => +(el.match(new RegExp(`\\s${a}="([-\\d.e]+)"`)) || [])[1];
+  for (const el of net.decor) {
+    if (el.startsWith('<circle')) { ctx.beginPath(); ctx.arc(num(el, 'cx'), num(el, 'cy'), num(el, 'r'), 0, 2 * Math.PI); ctx.fill(); }
+    else if (el.startsWith('<path')) ctx.fill(new Path2D(el.match(/d="([^"]+)"/)[1]));
+    else if (el.startsWith('<polygon')) { const pts = el.match(/points="([^"]+)"/)[1].trim().split(/\s+/).map(q => q.split(',').map(Number)); ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(...q) : ctx.moveTo(...q)); ctx.closePath(); ctx.fill(); }
+  }
+  const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4;
+  texCache.set(net, tex);
+  return tex;
+}
+function update3d() {
+  if (!three) return;
+  const p = params(), key = JSON.stringify([p.type, p.wN, p.wD, p.wIn, p.wH, p.wHang, p.wHole, p.edge, p.len, p.pat, p.pSize, p.pGap, p.pMargin, p.pSides, p.tab]);
+  if (key !== three.key) {
+    three.key = key;
+    for (const m of [...three.group.children]) { three.group.remove(m); m.geometry.dispose(); m.material.dispose(); m.userData.inner.material.dispose(); m.userData.tabs.geometry.dispose(); m.userData.tabs.material.dispose(); }
+    for (const t of texCache.values()) t.dispose();
+    texCache.clear();
+    for (const pc of pieces3d(p)) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pc.pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(pc.uv, 2)); g.computeVertexNormals();
+      const alphaMap = holeTexture(pc.net, pc.box);
+      const outer = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ alphaMap, alphaTest: 0.5, roughness: 0.85, side: THREE.FrontSide, flatShading: true }));
+      const inner = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ alphaMap, alphaTest: 0.5, roughness: 0.9, side: THREE.BackSide, flatShading: true }));
+      outer.add(inner);
+      outer.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 1), new THREE.LineBasicMaterial({ color: 0xf5d79a, transparent: true, opacity: 0.5 })));
+      const tp = [];
+      for (const [a, b, c, d] of pc.tabs) tp.push(...a, ...b, ...c, ...a, ...c, ...d);
+      const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(tp, 3)); tg.computeVertexNormals();
+      const tabMesh = new THREE.Mesh(tg, new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+      tabMesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(tg, 1), new THREE.LineBasicMaterial({ color: 0xb4441c })));
+      outer.add(tabMesh);
+      outer.userData = { move: pc.move, tint: pc.tint, inner, tabs: tabMesh };
+      three.group.add(outer);
+    }
+    const T = p.type === 'window' ? p.wD / 2 : adventStar(p).T, d = T * 4.8;
+    three.camera.position.set(d * 0.35, d * 0.25, d * 0.9); three.camera.near = T / 20; three.camera.far = T * 40; three.camera.updateProjectionMatrix();
+    three.controls.target.set(0, 0, 0);
+    three.T = T;
+  }
+  applyLook(p, p.light);
+  applyExplode(+$('explode').value / 100);
+}
+// colours and light: the light view is a dark room, the inside glows through the cut-outs
+function applyLook(p, light) {
+  const base = new THREE.Color(p.col), hsl = {}; base.getHSL(hsl);
+  const glow = PAPERS[p.mat].glow, warm = new THREE.Color(0xffc46a);
+  for (const m of three.group.children) {
+    const c = new THREE.Color().setHSL(hsl.h, hsl.s, Math.min(0.85, hsl.l * (1 + m.userData.tint * 0.09)));
+    const o = m.material, i = m.userData.inner.material;
+    if (light) {
+      o.color.copy(c).multiplyScalar(0.3); o.emissive.copy(c).lerp(warm, 0.3); o.emissiveIntensity = 0.06 + glow * 0.7;
+      i.color.copy(warm); i.emissive.copy(warm); i.emissiveIntensity = 1.4;
+    } else {
+      o.color.copy(c); o.emissive.set(0xffb060); o.emissiveIntensity = 0.12;
+      i.color.copy(c).multiplyScalar(0.7); i.emissive.set(0x000000); i.emissiveIntensity = 0;
+    }
+    m.children[1].material.opacity = light ? 0.15 : 0.5;
+    m.userData.tabs.material.color.copy(c).lerp(new THREE.Color(0xe07a50), 0.35); m.userData.tabs.material.emissive.copy(light ? warm : new THREE.Color(0)); m.userData.tabs.material.emissiveIntensity = light ? 0.5 : 0;
+  }
+  three.hemi.intensity = light ? 0.08 : 0.75; three.dir.intensity = light ? 0.05 : 0.55;
+}
+function applyExplode(e) { for (const m of three.group.children) { m.position.set(...m.userData.move.map(v => v * e)); m.userData.tabs.visible = e > 0.02; } }
+
+// ---------------------------------------------------------------- UI
+function params() {
+  const v = id => Math.max(0, +$(id).value || 0);
+  return {
+    type: document.querySelector('input[name=type]:checked').value,
+    wN: Math.round(Math.min(16, Math.max(4, v('wN')))), wD: Math.max(40, v('wD')), wIn: Math.min(80, Math.max(10, v('wIn'))), wH: Math.max(1, v('wH')),
+    wHang: v('wHang'), wHole: v('wHole'), edge: Math.max(5, v('edge')), len: Math.max(5, v('len')), spare: $('spare').checked,
+    pat: $('pat').value, pSize: Math.max(0.5, v('pSize')), pGap: Math.max(1, v('pGap')), pMargin: Math.max(0.3, v('pMargin')), pSides: $('pSides').value,
+    mat: $('mat').value, col: $('col').value, light: $('lightBtn').getAttribute('aria-pressed') === 'true', tab: Math.max(2, v('tab')), fold: $('fold').value, bedW: v('bedW'), bedH: v('bedH'),
+  };
+}
+// recommendations from the paper and the star size
+function advice(p, D) {
+  const m = PAPERS[p.mat], minBridge = Math.max(1.5, 6 * m.t), minTab = Math.max(5, Math.min(15, D / 45)), notes = [];
+  if (D > m.maxD) notes.push(['bad', `Ø ${Math.round(D)} mm is large for ${m.name} (up to about ${m.maxD} mm) – it may sag. Use thicker card or make the star smaller.`]);
+  if (p.pat !== 'none' && p.pMargin < minBridge) notes.push(['warn', `Solid border ${p.pMargin} mm is thin for this paper – keep at least ${f(minBridge)} mm or it may tear along the folds.`]);
+  if (['dots', 'grad', 'stars'].includes(p.pat) && p.pGap - p.pSize < minBridge) notes.push(['warn', `Bridges between the cut-outs are ${f(p.pGap - p.pSize)} mm – keep at least ${f(minBridge)} mm (more spacing or smaller cut-outs).`]);
+  if (p.pat !== 'none' && p.pMargin < tabBorder(p)) notes.push(['warn', `Solid border ${p.pMargin} mm is narrower than the tabs (${p.tab} mm): where a tab is glued under a face, its border is kept at ${f(tabBorder(p))} mm automatically.`]);
+  if (p.tab < minTab) notes.push(['warn', `Tabs ${p.tab} mm are narrow for this size – about ${Math.round(minTab)} mm glue better.`]);
+  return { m, minBridge, minTab, notes };
+}
+let last = null;
+function render() {
+  const p = params();
+  document.querySelectorAll('[data-type]').forEach(el => { el.hidden = el.dataset.type !== p.type; });
+  $('sizeRow').hidden = $('gapRow').hidden = p.pat === 'window' || p.pat === 'none';
+  $('marginRow').hidden = p.pat === 'none';
+  $('marginRow').classList.toggle('narrow', p.pat !== 'none' && p.pMargin < tabBorder(p));
+  $('marginRow').title = p.pMargin < tabBorder(p) ? `Narrower than the tabs – kept at ${f(tabBorder(p))} mm where a tab is glued` : '';
+  $('marginLbl').textContent = p.pat === 'window' ? 'Window frame (mm)' : 'Solid border (mm)';
+  const vm = document.querySelector('input[name=view]:checked').value, v3 = vm === '3d', plan = vm === 'plan';
+  $('view').classList.toggle('night', p.light && !plan);
+  $('three').hidden = !v3; $('explodeBar').hidden = !v3; $('spinBtn').hidden = !v3; $('lightBtn').hidden = plan;
+  $('sheet').hidden = vm !== '2d'; $('plan').hidden = !plan;
+  $('tag').textContent = v3 ? (three ? 'Drag to rotate · wheel to zoom' : $('tag').textContent) : plan ? 'Save it with the Save menu: PDF or PNG' : 'Red: cut · blue: fold';
+  const L = layout(p); last = { p, L };
+  const D = p.type === 'window' ? p.wD : 2 * L.S.T, A = advice(p, D);
+  $('matInfo').innerHTML = `<div class="row"><span>Thickness</span><b>≈ ${A.m.t} mm</b></div><div class="row"><span>Good up to</span><b>Ø ${A.m.maxD} mm</b></div>` +
+    `<div class="row"><span>Bridges / borders</span><b>≥ ${f(A.minBridge)} mm</b></div><div class="row"><span>Tabs</span><b>≈ ${Math.round(A.minTab)} mm</b></div>` +
+    `<p>Light: ${A.m.light}.</p><p>${A.m.fold}</p><p class="desc">Guide values – cut a test strip first. Light only with LEDs.</p>`;
+  let html = `<div class="big">Ø ${Math.round(D)} mm</div>`;
+  if (p.type === 'window') {
+    const m = wGroups(p).length, cuts = L.pieces.reduce((a, x) => a + x.net.decor.length, 0) - (p.wHang > 0 ? 2 : 0);
+    html += `<div class="row"><span>Points</span><b>${p.wN}</b></div><div class="row"><span>Depth</span><b>${f(2 * p.wH)} mm</b></div>` +
+      `<p>Front and back in ${m} piece${m > 1 ? 's' : ''} each, ${2 * m} pieces in all; the front has the edge tabs${p.wHole ? `, the back a Ø ${p.wHole} mm cable hole` : ''}.</p>`;
+    if (p.pat !== 'none') html += `<p>${cuts} cut-outs in all.</p>`;
+  } else {
+    const n = 17 + (p.spare ? 1 : 0), cuts = L.pieces.reduce((a, x) => a + x.net.decor.length, 0);
+    html += `<div class="row"><span>Points</span><b>25</b></div><p>${n} square points (edge ${L.S.sSq.toFixed(1)} mm) · 8 triangular points (edge ${L.S.sTri.toFixed(1)} mm).</p>`;
+    if (p.pat !== 'none') html += `<p>${cuts} cut-outs in all.</p>`;
+  }
+  if (!L.sheets) { html += `<p class="bad">A piece does not fit on the sheet – make the sheet bigger or the star smaller.</p>`; $('sheet').innerHTML = ''; }
+  else { html += `<p>${L.sheets.length} sheet${L.sheets.length > 1 ? 's' : ''} of ${p.bedW} × ${p.bedH} mm.</p>`; $('sheet').innerHTML = L.sheets.map(sh => sheetSvg(sh, p, false)).join(''); }
+  for (const [cls, txt] of A.notes) html += `<p class="${cls}">${txt}</p>`;
+  $('info').innerHTML = html;
+  update3d();
+  if (plan) schedulePlan();
+}
+for (const r of document.querySelectorAll('input[type=range][data-for]')) {
+  const num = $(r.dataset.for);
+  r.value = num.value;
+  r.addEventListener('input', () => { num.value = r.value; render(); });
+  num.addEventListener('input', () => { r.value = num.value; });
+}
+document.querySelectorAll('.panel input:not([type=range]), .panel select, header input, input[name=view]').forEach(el => el.addEventListener('input', render));
+document.querySelectorAll('input[name=view]').forEach(el => el.addEventListener('change', () => { render(); window.dispatchEvent(new Event('resize')); }));
+try { if (localStorage.getItem('star-spin') === '0') $('spinBtn').setAttribute('aria-pressed', 'false'); } catch (e) {}
+$('spinBtn').onclick = () => {
+  const on = $('spinBtn').getAttribute('aria-pressed') !== 'true';
+  $('spinBtn').setAttribute('aria-pressed', on); if (three) three.controls.autoRotate = on;
+  try { localStorage.setItem('star-spin', on ? '1' : '0'); } catch (e) {}
+};
+$('fitBtn').onclick = () => {
+  const b = $('fitBtn'); b.disabled = true; b.textContent = 'Fitting…';
+  setTimeout(() => {
+    const n = fitToPaper(); b.disabled = false; b.textContent = 'Fit to paper'; render();
+    $('fitNote').innerHTML = n ? `<span class="ok">Fitted: the largest star on ${n} sheet${n > 1 ? 's' : ''} of ${$('bedW').value} × ${$('bedH').value} mm.</span>` : '<span class="bad">Even a tiny star does not fit – check the sheet size.</span>';
+  }, 30);
+};
+$('lightBtn').onclick = () => { const b = $('lightBtn'); b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true'); render(); };
+$('explode').addEventListener('input', () => { $('explodeVal').textContent = $('explode').value + ' %'; update3d(); });
+// ---- plan view: the construction drawing, rebuilt a moment after the last change
+let planTimer = 0;
+function schedulePlan() {
+  clearTimeout(planTimer);
+  const box = $('plan'), old = box.querySelector('svg');
+  if (old) old.style.opacity = '0.5';
+  planTimer = setTimeout(() => {
+    if (!three) { box.innerHTML = `<p class="msg">The plan uses the 3D views – it needs an internet connection for three.js.</p>`; return; }
+    box.innerHTML = drawingSvg(last.p);
+  }, old ? 300 : 0);
+}
+
+// ---------------------------------------------------------------- export
+const FORMATS = { svg: 'Save SVG', pdf: 'Save PDF', png: 'Save PNG', drawing: 'Save plan PDF', drawpng: 'Save plan PNG' };
+let saveFmt = 'svg';
+try { if (FORMATS[localStorage.getItem('star-save')]) saveFmt = localStorage.getItem('star-save'); } catch (e) {}
+function setFmt(k) {
+  saveFmt = k; $('save').textContent = FORMATS[k];
+  document.querySelectorAll('#saveMenu [data-fmt]').forEach(b => b.setAttribute('aria-checked', b.dataset.fmt === k));
+  try { localStorage.setItem('star-save', k); } catch (e) {}
+}
+setFmt(saveFmt);
+$('saveMenuBtn').onclick = e => { e.stopPropagation(); $('saveMenu').hidden = !$('saveMenu').hidden; };
+document.addEventListener('click', () => { $('saveMenu').hidden = true; });
+document.querySelectorAll('#saveMenu [data-fmt]').forEach(b => b.onclick = () => { setFmt(b.dataset.fmt); $('saveMenu').hidden = true; exportAs(b.dataset.fmt); });
+$('save').onclick = () => exportAs(saveFmt);
+
+function download(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+const baseName = q => q.type === 'window' ? `window-star_${q.wN}pt_d${q.wD}_h${q.wH}` : `advent-star_e${q.edge}_l${q.len}`;
+let pdfLoading = null;
+const ensurePdf = () => pdfLoading || (pdfLoading = (async () => {
+  await load('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js');
+  await load('https://cdn.jsdelivr.net/npm/svg2pdf.js@2.2.3/dist/svg2pdf.umd.min.js');
+})().catch(e => { pdfLoading = null; throw e; }));
+// one SVG (sheet units = mm) onto a PDF page of that size
+async function addSvgPage(pdf, svgText, w, h, first) {
+  if (!first) pdf.addPage([w, h], w > h ? 'landscape' : 'portrait');
+  const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:-99999px;top:0';
+  box.innerHTML = svgText.replace(/≈/g, '~').replace(/ε/g, 'e'); document.body.append(box);
+  const el = box.firstElementChild; el.setAttribute('width', w); el.setAttribute('height', h);
+  try { await pdf.svg(el, { x: 0, y: 0, width: w, height: h }); } finally { box.remove(); }
+}
+async function exportAs(fmt) {
+  if (!last) return;
+  const q = last.p, sheets = last.L.sheets;
+  try {
+    if (fmt === 'svg') {
+      if (!sheets) return alert('A piece does not fit on the sheet.');
+      sheets.forEach((sh, i) => download(new Blob([`<?xml version="1.0" encoding="UTF-8"?>\n` + sheetSvg(sh, q, true)], { type: 'image/svg+xml' }), `${baseName(q)}_${q.pat}_sheet${i + 1}of${sheets.length}.svg`));
+    } else if (fmt === 'pdf') {
+      if (!sheets) return alert('A piece does not fit on the sheet.');
+      await ensurePdf();
+      const pdf = new window.jspdf.jsPDF({ orientation: q.bedW > q.bedH ? 'landscape' : 'portrait', unit: 'mm', format: [q.bedW, q.bedH], compress: true });
+      for (let i = 0; i < sheets.length; i++) await addSvgPage(pdf, sheetSvg(sheets[i], q, 'print'), q.bedW, q.bedH, i === 0);
+      download(pdf.output('blob'), `${baseName(q)}_${q.pat}_template.pdf`);
+    } else if (fmt === 'png') {
+      if (!three) return alert('The 3D view needs an internet connection.');
+      const url = snapshot(three.camera, 2000, Math.round(2000 / three.camera.aspect), q.light ? '#05060d' : null);
+      download(await (await fetch(url)).blob(), `${baseName(q)}.png`);
+    } else if (fmt === 'drawing') {
+      if (!three) return alert('The drawing needs the 3D view (internet connection).');
+      await ensurePdf();
+      const svgText = drawingSvg(q);
+      const pdf = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a3', compress: true });
+      await addSvgPage(pdf, svgText, 420, 297, true);
+      download(pdf.output('blob'), `${baseName(q)}_drawing.pdf`);
+    } else if (fmt === 'drawpng') {
+      if (!three) return alert('The drawing needs the 3D view (internet connection).');
+      const W = 4200, H = 2970, im = new Image();
+      const url = URL.createObjectURL(new Blob([drawingSvg(q).replace('<svg ', `<svg width="${W}" height="${H}" `)], { type: 'image/svg+xml' }));
+      await new Promise((res, rej) => { im.onload = res; im.onerror = rej; im.src = url; });
+      const cv = document.createElement('canvas'); cv.width = W; cv.height = H; cv.getContext('2d').drawImage(im, 0, 0, W, H); URL.revokeObjectURL(url);
+      download(await new Promise(r => cv.toBlob(r, 'image/png')), `${baseName(q)}_drawing.png`);
+    }
+  } catch (err) { console.error(err); alert(`Export failed: ${err.message || err}${/load|script|network/i.test(String(err)) ? ' – the PDF library needs an internet connection.' : ''}`); }
+}
+
+// an offscreen render of the scene (white or the given background), as a PNG data URL
+let snapR = null;
+function snapshot(camera, w, h, bg) {
+  if (!snapR) snapR = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  snapR.setPixelRatio(1); snapR.setSize(w, h, false);
+  snapR.setClearColor(bg || 0x000000, bg ? 1 : 0);
+  const cam = camera.clone(); if (cam.isPerspectiveCamera) { cam.aspect = w / h; cam.updateProjectionMatrix(); }
+  snapR.render(three.scene, cam);
+  return snapR.domElement.toDataURL('image/png');
+}
+
+// ---- construction drawing: one A3 sheet (units mm)
+function drawingSvg(p) {
+  const L = last.L, S = p.type === 'window' ? null : L.S, T = p.type === 'window' ? p.wD / 2 : S.T, D = 2 * T;
+  const depth = p.type === 'window' ? 2 * p.wH : D;
+  const ink = '#1d1b18', out = [], fs = 3.2, num = v => String(+v.toFixed(1));
+  // views: render with the normal look, not exploded, then exploded
+  applyLook(p, false);
+  const ortho = (hw, hh) => new THREE.OrthographicCamera(-hw, hw, hh, -hh, 1, T * 40);
+  const fit = (w, h, ww, hh) => { const sc = Math.min(w / ww, h / hh); const n = [1, 1.5, 2, 2.5, 3, 4, 5, 7.5, 10, 15, 20].find(k => 1 / k <= sc) || 20; return { sc: 1 / n, label: `1:${n}` }; };
+  const panels = { front: { x: 10, y: 10, w: 140, h: 150 }, side: { x: 150, y: 10, w: 100, h: 150 }, exp: { x: 250, y: 10, w: 160, h: 150 }, parts: { x: 10, y: 160, w: 250, h: 127 }, title: { x: 260, y: 160, w: 150, h: 127 } };
+  const fr = fit(panels.front.w - 20, panels.front.h - 40, D * 1.05, D * 1.05);
+  const sideW = p.type === 'window' ? depth * 1.2 : D * 1.05;
+  const sd = fit(panels.side.w - 20, panels.side.h - 40, sideW, D * 1.05), sc2 = Math.min(fr.sc, sd.sc), scl = fit(1, 1, 1 / sc2, 1 / sc2);
+  const RES = 6;                                              // px per mm on the sheet
+  const view = (cam, wMm, hMm) => snapshot(cam, Math.round(wMm * RES), Math.round(hMm * RES), null);
+  applyExplode(0);
+  const fw = D * 1.08 * scl.sc, fhw = D * 1.08 / 2;
+  const camF = ortho(fhw, fhw); camF.position.set(0, 0, T * 10); camF.lookAt(0, 0, 0);
+  const imgF = view(camF, fw, fw);
+  const sHalfW = sideW * 1.1 / 2;
+  const camS = p.type === 'window' ? ortho(sHalfW, fhw) : ortho(fhw, fhw);
+  if (p.type === 'window') { camS.position.set(T * 10, 0, 0); camS.lookAt(0, 0, 0); } else { camS.position.set(0, T * 10, 0); camS.up.set(0, 0, -1); camS.lookAt(0, 0, 0); }
+  const sw = (p.type === 'window' ? sHalfW * 2 : D * 1.08) * scl.sc, imgS = view(camS, sw, fw);
+  applyExplode(1);
+  const camE = new THREE.PerspectiveCamera(32, panels.exp.w / (panels.exp.h - 20), 1, T * 60);
+  const dirE = norm([0.6, 0.45, 1]), distE = T * (p.type === 'window' ? 4.6 : 6.2); camE.position.set(...dirE.map(v => v * distE)); camE.lookAt(0, 0, 0);
+  const imgE = view(camE, panels.exp.w - 10, panels.exp.h - 25);
+  applyExplode(+$('explode').value / 100); applyLook(p, p.light);
+  // sheet
+  out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 297" font-family="helvetica, Arial, sans-serif" fill="${ink}">`);
+  out.push(`<rect width="420" height="297" fill="#fff"/><g fill="none" stroke="${ink}" stroke-width="0.35"><rect x="10" y="10" width="400" height="277"/>` +
+    `<path d="M150,10 V160 M250,10 V160 M10,160 H410 M260,160 V287"/></g>`);
+  const label = (pn, t) => out.push(`<text x="${pn.x + 4}" y="${pn.y + 7}" font-size="4" font-weight="bold">${t}</text>`);
+  const arrow = (x, y, a) => `<path d="M${f(x)},${f(y)} l${f(-2.2 * Math.cos(a) + 0.7 * Math.sin(a))},${f(-2.2 * Math.sin(a) - 0.7 * Math.cos(a))} l${f(-1.4 * Math.sin(a))},${f(1.4 * Math.cos(a))}z" fill="${ink}"/>`;
+  const dimH = (x1, x2, y, t) => out.push(`<g stroke="${ink}" stroke-width="0.2"><path d="M${f(x1)},${f(y - 3)} V${f(y + 1.5)} M${f(x2)},${f(y - 3)} V${f(y + 1.5)} M${f(x1)},${f(y)} H${f(x2)}"/></g>${arrow(x1, y, Math.PI)}${arrow(x2, y, 0)}<text x="${f((x1 + x2) / 2)}" y="${f(y - 1.2)}" font-size="${fs}" text-anchor="middle">${t}</text>`);
+  const scaleBar = (x, y, sc, lab) => {
+    const Lm = [10, 20, 25, 50, 100, 200].find(v => v * sc >= 15) || 200, w = Lm * sc;
+    let r = `<g stroke="${ink}" stroke-width="0.2">`; for (let i = 0; i < 4; i++) r += `<rect x="${f(x + i * w / 4)}" y="${f(y)}" width="${f(w / 4)}" height="1.4" fill="${i % 2 ? '#fff' : ink}"/>`;
+    out.push(r + `</g><text x="${f(x)}" y="${f(y + 5)}" font-size="2.6">0</text><text x="${f(x + w)}" y="${f(y + 5)}" font-size="2.6" text-anchor="middle">${Lm} mm</text><text x="${f(x + w + 8)}" y="${f(y + 1.6)}" font-size="3.2" font-weight="bold">${lab}</text>`);
+  };
+  // front view with the circumscribed circle and Ø
+  const P1 = panels.front, cx = P1.x + P1.w / 2, cy = P1.y + 12 + fw / 2;
+  label(P1, `FRONT VIEW  ${scl.label}`);
+  out.push(`<image href="${imgF}" x="${f(cx - fw / 2)}" y="${f(cy - fw / 2)}" width="${f(fw)}" height="${f(fw)}"/>`);
+  out.push(`<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(T * scl.sc)}" fill="none" stroke="${ink}" stroke-width="0.2" stroke-dasharray="1.5 1"/>`);
+  dimH(cx - T * scl.sc, cx + T * scl.sc, cy + T * scl.sc + 7, `Ø ${num(D)} mm`);
+  scaleBar(P1.x + 5, P1.y + P1.h - 9, scl.sc, scl.label);
+  // side view (window: the depth) or top view (advent)
+  const P2 = panels.side, cx2 = P2.x + P2.w / 2;
+  label(P2, `${p.type === 'window' ? 'SIDE VIEW' : 'TOP VIEW'}  ${scl.label}`);
+  out.push(`<image href="${imgS}" x="${f(cx2 - sw / 2)}" y="${f(cy - fw / 2)}" width="${f(sw)}" height="${f(fw)}"/>`);
+  if (p.type === 'window') dimH(cx2 - p.wH * scl.sc, cx2 + p.wH * scl.sc, cy + T * scl.sc + 7, `${num(depth)} mm`);
+  else dimH(cx2 - T * scl.sc, cx2 + T * scl.sc, cy + T * scl.sc + 7, `Ø ${num(D)} mm`);
+  scaleBar(P2.x + 5, P2.y + P2.h - 9, scl.sc, scl.label);
+  // exploded
+  label(panels.exp, 'EXPLODED VIEW');
+  out.push(`<image href="${imgE}" x="${panels.exp.x + 5}" y="${panels.exp.y + 12}" width="${panels.exp.w - 10}" height="${panels.exp.h - 25}"/>`);
+  out.push(`<text x="${panels.exp.x + panels.exp.w - 4}" y="${panels.exp.y + panels.exp.h - 4}" font-size="2.6" text-anchor="end" fill="#666">not to scale</text>`);
+  // pieces: one of each kind, dimensioned along their edges
+  // pieces of the same kind and outline count as one (e.g. the two front pieces)
+  const shapeKey = pc => pc.kind + pc.net.poly.map(q => q.map(v => v.toFixed(1)).join(',')).join(' ');
+  const kinds = [];
+  for (const pc of L.pieces) { const key = shapeKey(pc), k = kinds.find(x => x.key === key); if (k) k.count++; else kinds.push({ key, net: pc.net, bb: pc.bb, kind: pc.kind, count: 1 }); }
+  const P4 = panels.parts, cols = kinds.length, cellW = (P4.w - 10) / cols, cellH = P4.h - 30;
+  const psc = fit(1, 1, 1 / Math.min(...kinds.map(k => Math.min((cellW - 8) / k.bb.w, (cellH - 6) / k.bb.h))), 1).sc;
+  const pl = fit(1, 1, 1 / psc, 1);
+  label(P4, `PIECES  ${pl.label}`);
+  const names = { front: 'Front', back: 'Back', sq: 'Square point', tri: 'Triangular point' };
+  kinds.forEach((k, i) => {
+    const ox = P4.x + 5 + i * cellW + (cellW - k.bb.w * pl.sc) / 2, oy = P4.y + 14, tx = x => ox + (x - k.bb.x0) * pl.sc, ty = y => oy + (y - k.bb.y0) * pl.sc;
+    const pts = k.net.poly.map(q => `${f(tx(q[0]))},${f(ty(q[1]))}`).join(' ');
+    out.push(`<polygon points="${pts}" fill="#f4ead2" stroke="${ink}" stroke-width="0.25"/>`);
+    out.push(`<g transform="translate(${f(ox - k.bb.x0 * pl.sc)},${f(oy - k.bb.y0 * pl.sc)}) scale(${f(pl.sc)})" fill="#fff" stroke="${ink}" stroke-width="${f(0.15 / pl.sc)}">${k.net.decor.join('')}</g>`);
+    out.push(`<g stroke="#2f5fd0" stroke-width="0.2" stroke-dasharray="1 0.8">${k.net.folds.map(([a, b]) => `<line x1="${f(tx(a[0]))}" y1="${f(ty(a[1]))}" x2="${f(tx(b[0]))}" y2="${f(ty(b[1]))}"/>`).join('')}</g>`);
+    // lengths: the ridges from the centre/tip and the base edges (each length once)
+    const seen = new Set();
+    for (const [a, b] of [...k.net.tris.flatMap(t => [[t[0], t[1]], [t[1], t[2]]]), [k.net.tris.at(-1)[0], k.net.tris.at(-1)[2]]]) {
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]), key = num(len);
+      if (seen.has(key)) continue; seen.add(key);
+      let ang = Math.atan2(ty(b[1]) - ty(a[1]), tx(b[0]) - tx(a[0])) * 180 / Math.PI; if (ang > 90) ang -= 180; if (ang < -90) ang += 180;
+      const mx = (tx(a[0]) + tx(b[0])) / 2, my = (ty(a[1]) + ty(b[1])) / 2;
+      out.push(`<text transform="translate(${f(mx)},${f(my)}) rotate(${f(ang)})" y="-0.8" font-size="${f(Math.min(3.2, Math.max(2.2, pl.sc * len / 8)))}" text-anchor="middle" fill="#a8322a">${key}</text>`);
+    }
+    out.push(`<text x="${f(P4.x + 5 + (i + 0.5) * cellW)}" y="${f(P4.y + P4.h - 9)}" font-size="3.2" text-anchor="middle" font-weight="bold">${names[k.kind]} × ${k.count}</text>`);
+  });
+  out.push(`<text x="${P4.x + 5}" y="${P4.y + P4.h - 3}" font-size="2.6" fill="#666">Red: edge lengths in mm (fold to fold) · dashed blue: folds · tabs not dimensioned (${p.tab} mm)</text>`);
+  // title block with the assembly
+  const P5 = panels.title, m = PAPERS[p.mat];
+  const rows = p.type === 'window'
+    ? [['Type', 'Window star'], ['Ø tip to tip', `${num(D)} mm`], ['Points', p.wN], ['Depth', `${num(depth)} mm`], ['Inner Ø', `${num(D * p.wIn / 100)} mm`]]
+    : [['Type', 'Advent star'], ['Ø tip to tip', `${num(D)} mm`], ['Points', '25 (17 square, 8 triangular)'], ['Base edge', `${p.edge} mm`]];
+  rows.push(['Paper', `${m.name}, ~${m.t} mm`], ['Pieces', `${L.pieces.length} on ${L.sheets ? L.sheets.length : '?'} sheet(s) ${p.bedW} × ${p.bedH} mm`], ['Cut-outs', p.pat === 'none' ? 'none' : $('pat').selectedOptions[0].textContent]);
+  out.push(`<text x="${P5.x + 5}" y="${P5.y + 10}" font-size="6" font-weight="bold">${p.type === 'window' ? 'Window star' : 'Advent star'}</text>`);
+  rows.forEach(([kk, v], i) => out.push(`<text x="${P5.x + 5}" y="${f(P5.y + 18 + i * 4.6)}" font-size="3"><tspan font-weight="bold">${kk}:</tspan> ${v}</text>`));
+  const steps = [...document.querySelector(`#output .desc[data-type=${p.type}]`).innerHTML.split('<br>')].map(t => t.replace(/<[^>]+>/g, '').trim());
+  const ay = P5.y + 22 + rows.length * 4.6;
+  out.push(`<text x="${P5.x + 5}" y="${f(ay)}" font-size="3.4" font-weight="bold">Assembly</text>`);
+  let ly = ay + 5;
+  for (const st of steps) {
+    const words = st.split(' '); let line = '';
+    for (const w of words) { if ((line + ' ' + w).length > 70) { out.push(`<text x="${P5.x + 5}" y="${f(ly)}" font-size="2.7">${line}</text>`); ly += 3.6; line = '   ' + w; } else line = line ? line + ' ' + w : w; }
+    out.push(`<text x="${P5.x + 5}" y="${f(ly)}" font-size="2.7">${line}</text>`); ly += 4.4;
+  }
+  out.push(`<text x="${P5.x + 5}" y="${P5.y + P5.h - 4}" font-size="2.6" fill="#666">${new Date().toISOString().slice(0, 10)} · Star-O-Matic v${VERSION} · all dimensions in mm</text>`);
+  out.push('</svg>');
+  return out.join('');
+}
+
+$('version').textContent = 'v' + VERSION;
+$('resetLink').onclick = e => {
+  e.preventDefault();
+  if (!confirm('Reset all settings to the defaults?')) return;
+  try { for (const k of ['star-save', 'star-spin']) localStorage.removeItem(k); } catch (err) {}
+  location.reload();
+};
+render();
+init3d().catch(() => { $('tag').textContent = '3D preview needs an internet connection (three.js).'; });
+</script>
+</body>
+</html>
