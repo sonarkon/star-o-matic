@@ -31,7 +31,7 @@ Paper 120 g/m², vellum, card 160 / 220 / 300 g/m² and polypropylene 0.3 / 0.5 
 
 - **3D** – the folded star with its cut-outs; drag to rotate, wheel to zoom, the turn button stops the slow rotation.
 - **Explode** – the pieces move apart, each in its own shade, with all tabs shown where they are glued.
-- **Light** – a dark room, the star lit from inside: the cut-outs glow, the paper itself more or less depending on the material.
+- **Light** – a dark room, the star lit from inside: the cut-outs glow – and with perforated folds the perforations too – the paper itself more or less depending on the material.
 - **Pieces** – the cut sheets: red cut, blue fold.
 - **Plan** – the construction drawing (A3): front view with Ø and side view with the depth (advent star: top view), both to scale with a scale bar, an exploded view, every different piece with its edge lengths and how many, the title block and the assembly steps.
 

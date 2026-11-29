@@ -640,6 +640,8 @@ function fitToPaper() {
   for (const r of document.querySelectorAll('input[type=range][data-for]')) r.value = $(r.dataset.for).value;
   return want;
 }
+// perforated fold: 2 mm cuts with 1.5 mm bridges, starting 1.5 mm in from each end
+function perfDashes(L) { const out = []; for (let t = 1.5; t + 2 <= L - 1.5; t += 3.5) out.push([t, t + 2]); return out; }
 function pieceSvg(pc, p) {
   const tr = `translate(${f(pc.x)},${f(pc.y)})${pc.rot ? ` rotate(${f(pc.rot)})` : ''}`, P = pts => pts.map(q => `${f(q[0])},${f(q[1])}`).join(' ');
   const outline = `<polygon points="${P(pc.net.poly)}"/>`, holes = pc.net.decor.join('');
@@ -648,11 +650,11 @@ function pieceSvg(pc, p) {
     if (p.fold === 'score') fold += `<line x1="${f(a[0])}" y1="${f(a[1])}" x2="${f(b[0])}" y2="${f(b[1])}"/>`;
     else {                                                     // perforation: 2 mm cut, 1.5 mm bridge
       const L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
-      for (let t = 1.5; t + 2 <= L - 1.5; t += 3.5) perf += `<line x1="${f(a[0] + ux * t)}" y1="${f(a[1] + uy * t)}" x2="${f(a[0] + ux * (t + 2))}" y2="${f(a[1] + uy * (t + 2))}"/>`;
+      for (const [t0, t1] of perfDashes(L)) perf += `<line x1="${f(a[0] + ux * t0)}" y1="${f(a[1] + uy * t0)}" x2="${f(a[0] + ux * t1)}" y2="${f(a[1] + uy * t1)}"/>`;
     }
   }
   return { tr, outline, holes, perf, fold,
-    cut: `<g transform="${tr}">${outline}<g class="holes">${holes}</g>${perf}</g>`, foldG: fold ? `<g transform="${tr}">${fold}</g>` : '' };
+    cut: `<g transform="${tr}">${outline}<g class="holes">${holes}</g><g class="perf">${perf}</g></g>`, foldG: fold ? `<g transform="${tr}">${fold}</g>` : '' };
 }
 const shade = (hex, k) => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
 function sheetSvg(list, p, forFile) {
@@ -669,7 +671,7 @@ function sheetSvg(list, p, forFile) {
   }
   const cuts = parts.map(x => x.s.cut), folds = parts.map(x => x.s.foldG).filter(Boolean);
   return head +
-    (forFile ? '' : `<style>.holes{fill:${p.light ? '#ffd27a' : 'var(--sheetbg)'}}</style>`) +
+    (forFile ? '' : `<style>.holes{fill:${p.light ? '#ffd27a' : 'var(--sheetbg)'}}${p.light ? '.perf{stroke:#ffd27a;stroke-width:0.8}' : ''}</style>`) +
     `<g id="cut" inkscape:groupmode="layer" inkscape:label="Cut" fill="${forFile ? 'none' : p.light ? shade(p.col, 0.35) : p.col}" stroke="${cutCol}" stroke-width="${print ? 0.25 : 0.35}">${cuts.join('')}</g>` +
     (folds.length ? `<g id="fold" inkscape:groupmode="layer" inkscape:label="Fold (score)" fill="none" stroke="${foldCol}" stroke-width="${print ? 0.2 : 0.35}"${print ? ' stroke-dasharray="2 1.5"' : ''}>${folds.join('')}</g>` : '') + `</svg>`;
 }
@@ -762,7 +764,7 @@ function pieces3d(p) {
 }
 // the cut-outs of a net as a mask: white paper, black holes (alphaMap reads green)
 const texCache = new Map();
-function holeTexture(net, box) {
+function holeTexture(net, box, p) {
   if (texCache.has(net)) return texCache.get(net);
   const [x0, y0, w, h] = box, k = Math.min(2048 / w, 2048 / h, 10), cv = document.createElement('canvas');
   cv.width = Math.ceil(w * k); cv.height = Math.ceil(h * k);
@@ -775,13 +777,22 @@ function holeTexture(net, box) {
     else if (el.startsWith('<path')) ctx.fill(new Path2D(el.match(/d="([^"]+)"/)[1]));
     else if (el.startsWith('<polygon')) { const pts = el.match(/points="([^"]+)"/)[1].trim().split(/\s+/).map(q => q.split(',').map(Number)); ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(...q) : ctx.moveTo(...q)); ctx.closePath(); ctx.fill(); }
   }
+  if (p.fold === 'perf') {
+    ctx.strokeStyle = '#000'; ctx.lineWidth = Math.max(0.6, 2.5 / k); ctx.lineCap = 'butt';
+    for (const [a, b] of net.folds) {
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
+      ctx.beginPath();
+      for (const [t0, t1] of perfDashes(L)) { ctx.moveTo(a[0] + ux * t0, a[1] + uy * t0); ctx.lineTo(a[0] + ux * t1, a[1] + uy * t1); }
+      ctx.stroke();
+    }
+  }
   const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4;
   texCache.set(net, tex);
   return tex;
 }
 function update3d() {
   if (!three) return;
-  const p = params(), key = JSON.stringify([p.type, p.wN, p.wD, p.wIn, p.wH, p.wHang, p.wHole, p.wHangAt, p.wHangDist, p.edge, p.len, p.pat, p.pSize, p.pGap, p.pMargin, p.pSides, p.tab]);
+  const p = params(), key = JSON.stringify([p.type, p.wN, p.wD, p.wIn, p.wH, p.wHang, p.wHole, p.wHangAt, p.wHangDist, p.edge, p.len, p.pat, p.pSize, p.pGap, p.pMargin, p.pSides, p.tab, p.fold]);
   if (key !== three.key) {
     three.key = key;
     for (const m of [...three.group.children]) { three.group.remove(m); m.geometry.dispose(); m.material.dispose(); m.userData.inner.material.dispose(); m.userData.tabs.geometry.dispose(); m.userData.tabs.material.dispose(); }
@@ -790,7 +801,7 @@ function update3d() {
     for (const pc of pieces3d(p)) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pc.pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(pc.uv, 2)); g.computeVertexNormals();
-      const alphaMap = holeTexture(pc.net, pc.box);
+      const alphaMap = holeTexture(pc.net, pc.box, p);
       const outer = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ alphaMap, alphaTest: 0.5, roughness: 0.85, side: THREE.FrontSide, flatShading: true }));
       const inner = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ alphaMap, alphaTest: 0.5, roughness: 0.9, side: THREE.BackSide, flatShading: true }));
       outer.add(inner);
