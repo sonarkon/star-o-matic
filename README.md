@@ -1,4 +1,4 @@
-![Star-O-Matic – paper stars to laser-cut, fold and glue](images/social-preview.png)
+![Star-O-Matic – laser-cut paper stars](images/readme-banner.png)
 
 # ✦ Star-O-Matic
 
