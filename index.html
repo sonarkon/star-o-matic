@@ -244,7 +244,7 @@
   <h2>Assembly</h2>
   <p class="desc" data-type="window">1. Fold the lines to the tips as mountains, the lines to the inner corners as valleys.<br>2. Join the pieces of each half with their side tabs.<br>3. Glue the front's edge tabs onto the back.<br>4. Thread the hanger through the hole at the top tip of both halves.</p>
   <p class="desc" data-type="advent" data-conn="glue">1. Fold every line the same way and close each point with its side tab.<br>2. Fold the base tabs inward and glue them back to back with the tabs of the neighbouring points.<br>3. The open square on top takes the hanger and the light.</p>
-  <p class="desc" data-type="advent" data-conn="out">1. Fold the lines of each point the same way and close it with its side tab.<br>2. Fold its bands outward so they lie flat around the point's base, and bend their outer half along the middle line.<br>3. Lay the band of one point over its neighbour's band along their whole width and push a paper fastener through the holes in the middle, head outside. No glue: every joint is reachable from outside and the star can be taken apart again.<br>4. The open face on top takes the hanger and the light.</p>
+  <p class="desc" data-type="advent" data-conn="out">1. Fold the lines of each point the same way and close it with its side tab.<br>2. Fold its bands outward so they lie flat around the point's base, and bend their outer half along the middle line.<br>3. Lay the band of one point over its neighbour's band along their whole width and push a paper fastener through the holes in the middle, head outside – every joint is reachable from outside.<br>4. Glue a corner cap over every corner where the bands meet: fold it along its lines and lay each part on its face.<br>5. The open face on top takes the hanger and the light.</p>
   <p class="desc" data-type="advent" data-conn="clip">1. Fold every line the same way and close each point with its side tab.<br>2. Fold the base tabs inward, lay them back to back with the tabs of the neighbouring points and join them with paper fasteners through the holes – no glue, so the star can be taken apart again.<br>3. The open square on top takes the hanger and the light.</p>
   <p class="desc">Use the Explode slider in 3D to see how the pieces go together. Light only with LEDs.</p>
   <footer>
@@ -369,9 +369,13 @@ function adventStar(p) {
   return { F, T, kinds, minSides: Math.min(...Object.keys(dist).map(Number)), main: B.main, edges: B.edges, openSides: B.main, points: F.length - 1, base: BASES[p.base].name };
 }
 // A tab glued onto a face must stay inside it: at a corner with angle `ang` (between the
-// tab's edge and the face's other edge) its end is drawn in by width / tan(ang). Where an
-// edge is too short for that, the tab gets narrower instead of sticking out.
-const insetFor = (ang, w) => ang >= Math.PI / 2 - 1e-6 ? 0.5 : w / Math.tan(Math.max(ang, 0.02)) + 0.5;
+// tab's edge and the face's other edge) its end is drawn in by width / tan(ang), and its corner
+// keeps 1.5 mm clear of that other edge – measured across it, as the next face folds there and a
+// tab corner lying in the fold blocks it at sharp corners. Where an edge is too short for that,
+// the tab gets narrower instead of sticking out.
+const TAB_CLEAR = 1.5;
+// `strip`: the other edge carries a tab of its own that width – stay clear of that too
+const insetFor = (ang, w, strip = 0) => ang >= Math.PI / 2 - 1e-6 ? TAB_CLEAR + strip : w / Math.tan(Math.max(ang, 0.02)) + (TAB_CLEAR + strip) / Math.sin(Math.max(ang, 0.02));
 function fitTab(L, i0, i1, w) {
   const k = i0 + i1 > 0.85 * L ? 0.85 * L / (i0 + i1) : 1;
   return [i0 * k, i1 * k, w * k];
@@ -392,7 +396,45 @@ function bandShape(n, s, a, p, m) {
 // fastener holes along a band's middle line, as offsets from its middle – one, or two on long edges
 function bandSpots(p, m) {
   const k = p.edge, h = bandH(p), q = k / 4;
-  return k >= 55 && q + p.clipD < (k - 2 * h * Math.tan(Math.PI / m)) / 2 ? [-q, q] : [0];
+  // two only where both stay clear of the corner caps' reach along the edge (h·tan(π/m))
+  return k >= 55 && q + p.clipD < (k - 2 * h * Math.tan(Math.PI / m)) / 2 && k / 2 - q - p.clipD > h * Math.tan(Math.PI / m) + 1 ? [-q, q] : [0];
+}
+// Corner caps: flat, a point's bands can't reach into its corners (unfolded, a point lacks the
+// paper there), so where the bands meet a cap covers the corner. Around every corner of the base
+// it is one kite per face – corner, along both edges to the band's width, the point's base corner –
+// cut open along one edge, so it lies flat and closes when folded. Glued over the bands.
+const CAP_CLEAR = 0.6;
+function capFans(S) {
+  const key = q => q.map(v => v.toFixed(3)).join(','), seen = new Map();
+  for (const fc of S.F) for (const q of fc.core) if (!seen.has(key(q))) seen.set(key(q), q);
+  return [...seen.values()].map(V => {
+    const nrm = norm(V), t1 = norm(cross(nrm, Math.abs(nrm[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), t2 = cross(nrm, t1);
+    let fs = S.F.filter(fc => fc.core.some(q => key(q) === key(V))).map(fc => {
+      const w = sub(fc.c, V); return { fc, ang: Math.atan2(dot(w, t2), dot(w, t1)) };
+    }).sort((x, y) => x.ang - y.ang).map(x => x.fc);
+    const start = fs.findIndex(fc => fc.sides === Math.min(...fs.map(g => g.sides)));
+    fs = [...fs.slice(start), ...fs.slice(0, start)];
+    return { V, nrm, kites: fs.map((fc, i) => {
+      const j = fc.core.findIndex(q => key(q) === key(V)), n = fc.sides, a = fc.core[(j + n - 1) % n], b = fc.core[(j + 1) % n];
+      const nextF = fs[(i + 1) % fs.length], toNext = nextF.core.some(q => key(q) === key(b));
+      const Q = fc.pts[j], dq = Math.hypot(...sub(Q, V));
+      return { fc, from: toNext ? a : b, to: toNext ? b : a, Q: V.map((v, k) => v + (Q[k] - v) * (1 - CAP_CLEAR / dq)) };
+    }) };
+  });
+}
+// the flat cap: the kites side by side around the corner, in the order of the fan
+function capNet(fan, h) {
+  const poly = [[0, 0]], tris = [], folds = [], L = [];
+  let th = 0;
+  fan.kites.forEach((kt, i) => {
+    const ang = Math.PI - 2 * Math.PI / kt.fc.sides, l = h / Math.tan(ang / 2), dq = Math.hypot(...sub(kt.Q, fan.V));
+    const pt = (a, d) => [d * Math.cos(a), d * Math.sin(a)];
+    const E0 = pt(th, l), Q = pt(th + ang / 2, dq), E1 = pt(th + ang, l);
+    poly.push(E0, Q, E1); tris.push([[0, 0], E0, Q], [[0, 0], Q, E1]); L.push(l);
+    if (i) folds.push([[0, 0], pt(th, Math.min(l, L[i - 1]))]);
+    th += ang;
+  });
+  return { poly, folds, decor: [], tris, kites: fan.kites.length };
 }
 // where along a base edge of length L the fastener holes go (two on long edges, else one);
 // decided with the triangular points' larger inset, so both tabs of every edge match
@@ -504,7 +546,9 @@ function windowNets(p, back) {
     // side tab: glued under the previous piece's last triangle (centre, V[k0-1], V[k0])
     const kp = (k0 - 1 + n) % n, e = Math.hypot(V[kp][0] - V[k0 % n][0], V[kp][1] - V[k0 % n][1]), d0 = d[k0 % n], dp = d[kp];
     const angV = Math.acos(Math.max(-1, Math.min(1, (d0 * d0 + e * e - dp * dp) / (2 * d0 * e))));
-    const side = tab(rh ? at(P[0], rh) : C, P[0], P[1], insetFor(ang[kp], tw), insetFor(angV, tw)); poly.push(side[0], side[1], P[0]);
+    // at the inner corner the front's edge tab is glued into the same corner of the back (and on the
+    // front, the back's rim and that tab lie against it): the side tab keeps clear of a whole tab width
+    const side = tab(rh ? at(P[0], rh) : C, P[0], P[1], insetFor(ang[kp], tw), insetFor(angV, tw, tw)); poly.push(side[0], side[1], P[0]);
     for (let j = 0; j < m; j++) {
       // edge tabs: glued onto the back's matching triangle (same angles as this one)
       if (!back) { const t = tab(P[j], P[j + 1], C, Math.max(inset(j), insetFor(angAt(P[j], C, P[j + 1]), tw)), Math.max(inset(j + 1), insetFor(angAt(P[j + 1], C, P[j]), tw))); poly.push(t[0], t[1]); }
@@ -606,6 +650,7 @@ function starPieces(p) {
   } else {
     S = adventStar(p);
     for (const kd of S.kinds) add(kd.kind, pointNet(kd.sides, kd.slant, kd.a, p, S.minSides), kd.count + (kd.sides === S.main ? p.spare : 0), i => `${kd.name} point ${i + 1}`);
+    if (p.conn === 'out') { const fans = capFans(S); add('cap', capNet(fans[0], bandH(p)), fans.length, i => `Corner cap ${i + 1}`); }
   }
   return { S, pieces };
 }
@@ -830,7 +875,7 @@ function pieces3d(p) {
         for (let k = k0; k < k1; k++) { const a = V[k % n], b = V[(k + 1) % n]; tris3.push([[0, 0, side * p.wH], [a[0], a[1], 0], [b[0], b[1], 0]]); }
         const mid = V[Math.floor((k0 + k1) / 2) % n], dir = norm([mid[0], mid[1], 0]), apex = [0, 0, side * p.wH];
         // the side tab goes under the neighbouring piece; the front's edge tabs onto the back
-        const tabs = [tab3(apex, v3(k0), v3(k0 - 1), insetFor(ang3(apex, v3(k0), v3(k0 - 1)), tw), insetFor(ang3(v3(k0), apex, v3(k0 - 1)), tw))];
+        const tabs = [tab3(apex, v3(k0), v3(k0 - 1), insetFor(ang3(apex, v3(k0), v3(k0 - 1)), tw), insetFor(ang3(v3(k0), apex, v3(k0 - 1)), tw, tw))];
         if (side > 0) for (let k = k0; k < k1; k++) {
           const a = v3(k), b = v3(k + 1), c = [0, 0, -p.wH];
           tabs.push(tab3(a, b, c, insetFor(ang3(a, b, c), tw), insetFor(ang3(b, a, c), tw)));
@@ -873,6 +918,19 @@ function pieces3d(p) {
       }
       push(tris3, nets[fc.kind], fc.n.map(v => v * S.T * 0.55), fc.sides === S.main ? i % 3 : 3 + (5 - fc.sides), tabs, studs);
     });
+    // corner caps, over the bands
+    if (p.conn === 'out') {
+      const fans = capFans(S), net = capNet(fans[0], bandH(p));
+      for (const fan of fans) {
+        const tris3 = [], up = q => q.map((v, k) => v + fan.nrm[k] * 0.9), V = up(fan.V);
+        for (const kt of fan.kites) {
+          const ang = Math.PI - 2 * Math.PI / kt.fc.sides, l = bandH(p) / Math.tan(ang / 2);
+          const E = q => up(fan.V.map((v, k) => v + (q[k] - v) * l / Math.hypot(...sub(q, fan.V))));
+          tris3.push([V, E(kt.from), up(kt.Q)], [V, up(kt.Q), E(kt.to)]);
+        }
+        push(tris3, net, fan.nrm.map(v => v * S.T * 0.5), 2);
+      }
+    }
   }
   return list;
 }
@@ -1041,6 +1099,7 @@ function render() {
     // fasteners: one or two per edge of the base, the open face's edges have no neighbour
     const holes = p.conn === 'out' ? bandSpots(p, S.minSides).length : clipped(p) ? clipSpots(p.edge, p).length : 0, nClips = (S.edges - S.openSides) * holes;
     html += `<div class="row"><span>Points</span><b>${S.points}</b></div><p>${S.kinds.map(kd => `${kd.count} ${kd.name.toLowerCase()} points (edge ${kd.slant.toFixed(1)} mm)`).join(' · ')} on ${aAn(S.base.toLowerCase())}${p.spare ? `, plus ${p.spare} spare ${POLY_NAME[S.main].toLowerCase()} point${p.spare > 1 ? 's' : ''} on the sheets` : ''}.</p>`;
+    if (p.conn === 'out') html += `<p><b>${capFans(S).length} corner caps</b> glued over the corners where the bands meet.</p>`;
     if (nClips) html += `<p><b>${nClips} paper fasteners</b> (Ø ${p.clipD} mm), ${holes} per joint; ${p.conn === 'out' ? `bands ${f(2 * bandH(p))} mm wide` : `base tabs ${f(baseTabW(p))} mm`}.</p>`;
     if (p.pat !== 'none') html += `<p>${cuts - L.pieces.reduce((a, x) => a + x.net.tris.length * holes, 0)} cut-outs in all.</p>`;   // without the fastener holes
   }
@@ -1286,7 +1345,7 @@ function drawingSvg(p, url) {
   const psc = fit(1, 1, 1 / Math.min(...kinds.map(k => Math.min((cellW - 8) / k.bb.w, (cellH - 6) / k.bb.h))), 1).sc;
   const pl = fit(1, 1, 1 / psc, 1);
   label(P4, `PIECES  ${pl.label}`);
-  const names = { front: 'Front', back: 'Back', p3: 'Triangular point', p4: 'Square point', p5: 'Pentagonal point' };
+  const names = { cap: 'Corner cap', front: 'Front', back: 'Back', p3: 'Triangular point', p4: 'Square point', p5: 'Pentagonal point' };
   kinds.forEach((k, i) => {
     const ox = P4.x + 5 + i * cellW + (cellW - k.bb.w * pl.sc) / 2, oy = P4.y + 14, tx = x => ox + (x - k.bb.x0) * pl.sc, ty = y => oy + (y - k.bb.y0) * pl.sc;
     const pts = k.net.poly.map(q => `${f(tx(q[0]))},${f(ty(q[1]))}`).join(' ');
