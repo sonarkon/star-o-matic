@@ -47,7 +47,7 @@ The pieces are nested on sheets of the set size: each one is tried in several ro
 
 ## Export
 
-The save button has a menu, like Kerf-O-Matic:
+The save button has a menu, like Kerf-O-Matic – choosing a format there only selects it, the button saves:
 
 | Format | Content |
 |---|---|
@@ -57,6 +57,8 @@ The save button has a menu, like Kerf-O-Matic:
 | Construction drawing – PDF / PNG | the plan on A3 |
 
 Fold lines are either a score layer (engrave at low power) or perforated (2 mm cut, 1.5 mm bridge).
+
+**Load** reads the settings back from a cut-sheet SVG saved with Star-O-Matic – they travel with the file as metadata.
 
 ## Assembly
 

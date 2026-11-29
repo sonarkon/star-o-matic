@@ -121,6 +121,8 @@
     <label><input type="radio" name="type" value="advent"> Advent star</label>
   </div>
   <span class="sp"></span>
+  <button id="loadBtn" title="Load the settings from a saved Star-O-Matic SVG">Load</button>
+  <input type="file" id="loadFile" accept=".svg,image/svg+xml" hidden>
   <div class="savegroup">
     <button class="primary" id="save">Save SVG</button><button class="primary caret" id="saveMenuBtn" aria-label="More formats" aria-haspopup="menu">▾</button>
     <div class="menu" id="saveMenu" role="menu" hidden>
@@ -212,7 +214,7 @@
   <h2>Output</h2>
   <div class="grid2">
     <label>Tab width (mm)<input type="number" id="tab" value="8" min="3" step="1"></label>
-    <label>Fold lines<select id="fold">
+    <label>Fold lines<select id="foldMode">
       <option value="score">Score (engrave)</option>
       <option value="perf">Perforate (cut)</option>
     </select></label>
@@ -605,6 +607,7 @@ function sheetSvg(list, p, forFile) {
   for (const pc of list) { const s = pieceSvg(pc, p); cuts.push(s.cut); if (s.fold) folds.push(s.fold); }
   const print = forFile === 'print', cutCol = print ? '#000000' : forFile ? '#ff0000' : 'var(--cut)', foldCol = print ? '#555555' : forFile ? '#0000ff' : 'var(--fold)';
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${p.bedW}mm" height="${p.bedH}mm" viewBox="0 0 ${p.bedW} ${p.bedH}">` +
+    (forFile === true ? `<metadata id="star-params">${JSON.stringify({ generator: 'Star-O-Matic', version: VERSION, ...p }).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</metadata>` : '') +
     (forFile ? '' : `<style>.holes{fill:${p.light ? '#ffd27a' : 'var(--sheetbg)'}}</style>`) +
     `<g id="cut" inkscape:groupmode="layer" inkscape:label="Cut" fill="${forFile ? 'none' : p.light ? shade(p.col, 0.35) : p.col}" stroke="${cutCol}" stroke-width="${print ? 0.25 : forFile ? 0.1 : 0.35}">${cuts.join('')}</g>` +
     (folds.length ? `<g id="fold" inkscape:groupmode="layer" inkscape:label="Fold (score)" fill="none" stroke="${foldCol}" stroke-width="${print ? 0.2 : forFile ? 0.1 : 0.35}"${print ? ' stroke-dasharray="2 1.5"' : ''}>${folds.join('')}</g>` : '') + `</svg>`;
@@ -778,8 +781,21 @@ function params() {
     wHang: v('wHang'), wHole: v('wHole'), edge: Math.max(5, v('edge')), len: Math.max(5, v('len')), spare: $('spare').checked,
     conn: $('conn').value, clipD: Math.max(1, v('clipD')),
     pat: $('pat').value, pSize: Math.max(0.5, v('pSize')), pGap: Math.max(1, v('pGap')), pMargin: Math.max(0.3, v('pMargin')), pSides: $('pSides').value,
-    mat: $('mat').value, col: $('col').value, light: $('lightBtn').getAttribute('aria-pressed') === 'true', tab: Math.max(2, v('tab')), fold: $('fold').value, bedW: v('bedW'), bedH: v('bedH'),
+    mat: $('mat').value, col: $('col').value, light: $('lightBtn').getAttribute('aria-pressed') === 'true', tab: Math.max(2, v('tab')), fold: $('foldMode').value, bedW: v('bedW'), bedH: v('bedH'),
   };
+}
+// put saved settings back into the controls
+function writeParams(q) {
+  if (q.type) { const r = document.querySelector(`input[name=type][value="${q.type}"]`); if (r) r.checked = true; }
+  for (const [k, v] of Object.entries(q)) {
+    const el = document.getElementById(k === 'fold' ? 'foldMode' : k);
+    if (!el || ['type', 'light'].includes(k)) continue;
+    if (el.type === 'checkbox') el.checked = !!v;
+    else if (el.tagName === 'SELECT') { if ([...el.options].some(o => o.value === String(v))) el.value = v; }
+    else el.value = v;
+  }
+  if ('light' in q) $('lightBtn').setAttribute('aria-pressed', q.light ? 'true' : 'false');
+  for (const r of document.querySelectorAll('input[type=range][data-for]')) r.value = $(r.dataset.for).value;
 }
 // recommendations from the paper and the star size
 function advice(p, D) {
@@ -854,6 +870,18 @@ $('fitBtn').onclick = () => {
     $('fitNote').innerHTML = n ? `<span class="ok">Fitted: the largest star on ${n} sheet${n > 1 ? 's' : ''} of ${$('bedW').value} × ${$('bedH').value} mm.</span>` : '<span class="bad">Even a tiny star does not fit – check the sheet size.</span>';
   }, 30);
 };
+$('loadBtn').onclick = () => $('loadFile').click();
+$('loadFile').onchange = async e => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  try {
+    const doc = new DOMParser().parseFromString(await file.text(), 'image/svg+xml');
+    const meta = doc.getElementById('star-params');
+    if (!meta) throw new Error('no settings');
+    writeParams(JSON.parse(meta.textContent));
+    render();
+  } catch (err) { alert('This file has no Star-O-Matic settings – load an SVG saved with Star-O-Matic (cut sheets).'); }
+};
 $('lightBtn').onclick = () => { const b = $('lightBtn'); b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true'); render(); };
 $('explode').addEventListener('input', () => { $('explodeVal').textContent = $('explode').value + ' %'; update3d(); });
 // ---- plan view: the construction drawing, rebuilt a moment after the last change
@@ -880,7 +908,7 @@ function setFmt(k) {
 setFmt(saveFmt);
 $('saveMenuBtn').onclick = e => { e.stopPropagation(); $('saveMenu').hidden = !$('saveMenu').hidden; };
 document.addEventListener('click', () => { $('saveMenu').hidden = true; });
-document.querySelectorAll('#saveMenu [data-fmt]').forEach(b => b.onclick = () => { setFmt(b.dataset.fmt); $('saveMenu').hidden = true; exportAs(b.dataset.fmt); });
+document.querySelectorAll('#saveMenu [data-fmt]').forEach(b => b.onclick = e => { e.stopPropagation(); setFmt(b.dataset.fmt); $('saveMenu').hidden = true; });
 $('save').onclick = () => exportAs(saveFmt);
 
 function download(blob, name) {
