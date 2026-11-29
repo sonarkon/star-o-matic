@@ -185,6 +185,11 @@
   <details open data-type="window">
     <summary>Holes</summary>
     <div class="grid2">
+      <label>Hanger hole at<select id="wHangAt">
+        <option value="tip">a point (on top)</option>
+        <option value="valley">between two points</option>
+      </select></label>
+      <label>Distance from edge (mm)<input type="number" id="wHangDist" value="8" min="2" step="0.5"></label>
       <label>Hanger hole Ø (mm)<input type="number" id="wHang" value="3" min="0" step="0.5"></label>
       <label>Back: cable hole Ø<input type="number" id="wHole" value="0" min="0" step="1"></label>
     </div>
@@ -348,9 +353,20 @@ function pointNet(n, s, a, p) {
 // ~320°, split along valley folds (to inner corners), joined by the side tabs.
 const W_MAX = 320 * Math.PI / 180;
 function wVerts(p) {
-  const N = p.wN, R = p.wD / 2, r = R * p.wIn / 100, V = [];
-  for (let k = 0; k < 2 * N; k++) { const th = Math.PI / 2 + Math.PI / N + k * Math.PI / N; V.push([(k % 2 ? R : r) * Math.cos(th), (k % 2 ? R : r) * Math.sin(th)]); }
-  return V;   // starts at an inner corner; the last vertex is the top tip
+  const N = p.wN, R = p.wD / 2, r = R * p.wIn / 100, V = [], k = hangVertex(p);
+  // turned so that vertex k (the hanger's) is at the top
+  const rot = Math.PI / 2 - (Math.PI / 2 + Math.PI / N + k * Math.PI / N);
+  for (let j = 0; j < 2 * N; j++) { const th = Math.PI / 2 + Math.PI / N + j * Math.PI / N + rot; V.push([(j % 2 ? R : r) * Math.cos(th), (j % 2 ? R : r) * Math.sin(th)]); }
+  return V;   // starts at an inner corner (odd vertices are the tips)
+}
+// The vertex the star hangs from: the last tip, or – hung between two points – an inner corner that
+// is not on a seam between two pieces (so the hole goes through one layer of paper only)
+function hangVertex(p) {
+  const n = 2 * p.wN;
+  if (p.wHangAt !== 'valley') return n - 1;
+  const seams = new Set(wGroups({ ...p, wHangAt: 'tip' }).map(([k0]) => k0));
+  for (let k = 2; k < n; k += 2) if (!seams.has(k)) return k;
+  return n - 1;
 }
 function wAngles(p) {
   const V = wVerts(p), H = p.wH, n = V.length, d = V.map(v => Math.hypot(v[0], v[1], H));
@@ -401,8 +417,9 @@ function windowNets(p, back) {
     if (!back) for (let j = 0; j < m; j++) folds.push([P[j], P[j + 1]]);
     const decor = [];
     if (pattern) for (let j = 0; j < m; j++) decor.push(...patternTri(C, P[j], P[j + 1], p, 7 + k0 + j, rh, { bc: back, ac: j === m - 1 }));
-    if (p.wHang > 0 && n - 1 > k0 && n - 1 < k1) {          // hanger hole on the ridge to the top tip
-      const tp = P[n - 1 - k0], t = 1 - Math.max(p.wHang * 2.5, 8) / d[n - 1];
+    const hk = hangVertex(p);
+    if (p.wHang > 0 && hk > k0 && hk < k1) {                // hanger hole on the ridge to the top vertex
+      const tp = P[hk - k0], t = 1 - Math.max(p.wHangDist, p.wHang) / d[hk];
       decor.push(`<circle cx="${f(tp[0] * t)}" cy="${f(tp[1] * t)}" r="${f(p.wHang / 2)}"/>`);
     }
     const tris = []; for (let j = 0; j < m; j++) tris.push([C, P[j], P[j + 1]]);
@@ -764,7 +781,7 @@ function holeTexture(net, box) {
 }
 function update3d() {
   if (!three) return;
-  const p = params(), key = JSON.stringify([p.type, p.wN, p.wD, p.wIn, p.wH, p.wHang, p.wHole, p.edge, p.len, p.pat, p.pSize, p.pGap, p.pMargin, p.pSides, p.tab]);
+  const p = params(), key = JSON.stringify([p.type, p.wN, p.wD, p.wIn, p.wH, p.wHang, p.wHole, p.wHangAt, p.wHangDist, p.edge, p.len, p.pat, p.pSize, p.pGap, p.pMargin, p.pSides, p.tab]);
   if (key !== three.key) {
     three.key = key;
     for (const m of [...three.group.children]) { three.group.remove(m); m.geometry.dispose(); m.material.dispose(); m.userData.inner.material.dispose(); m.userData.tabs.geometry.dispose(); m.userData.tabs.material.dispose(); }
@@ -822,7 +839,7 @@ function params() {
   return {
     type: document.querySelector('input[name=type]:checked').value,
     wN: Math.round(Math.min(16, Math.max(4, v('wN')))), wD: Math.max(40, v('wD')), wIn: Math.min(80, Math.max(10, v('wIn'))), wH: Math.max(1, v('wH')),
-    wHang: v('wHang'), wHole: v('wHole'), edge: Math.max(5, v('edge')), len: Math.max(5, v('len')), spare: $('spare').checked,
+    wHang: v('wHang'), wHole: v('wHole'), wHangAt: $('wHangAt').value, wHangDist: Math.max(1, v('wHangDist')), edge: Math.max(5, v('edge')), len: Math.max(5, v('len')), spare: $('spare').checked,
     conn: $('conn').value, clipD: Math.max(1, v('clipD')),
     pat: $('pat').value, pSize: Math.max(0.5, v('pSize')), pGap: Math.max(1, v('pGap')), pMargin: Math.max(0.3, v('pMargin')), pSides: $('pSides').value,
     mat: $('mat').value, col: $('col').value, light: $('lightBtn').getAttribute('aria-pressed') === 'true', tab: Math.max(2, v('tab')), fold: $('foldMode').value, bedW: v('bedW'), bedH: v('bedH'),
