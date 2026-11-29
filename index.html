@@ -158,11 +158,9 @@
     <label class="slide">Smaller points shorter (%)<input type="range" min="0" max="70" step="1" data-for="aAlt"><input type="number" id="aAlt" value="0" min="0" max="90" step="1"></label>
     <label title="Extra points of the largest kind, cut as well in case one tears or gets creased">Spare points to cut extra<input type="number" id="spare" value="0" min="0" max="5" step="1"></label>
     <label>Points joined with<select id="conn">
-      <option value="glue">Glue – base tabs inside, back to back</option>
-      <option value="out">Paper fasteners – bands around the points (classic)</option>
-      <option value="clip">Paper fasteners – tabs inside</option>
+      <option value="glue">Glue – base walls inside, back to back</option>
+      <option value="clip">Paper fasteners – base walls inside (classic)</option>
     </select></label>
-    <label id="bandRow" class="slide">Band width (mm)<input type="range" min="6" max="30" step="1" data-for="band"><input type="number" id="band" value="12" min="4" step="1"></label>
     <label id="clipRow">Fastener hole Ø (mm)<input type="number" id="clipD" value="3" min="1" step="0.5"></label>
     <p class="desc" id="adventDesc"></p>
   </details>
@@ -244,8 +242,7 @@
   <h2>Assembly</h2>
   <p class="desc" data-type="window">1. Fold the lines to the tips as mountains, the lines to the inner corners as valleys.<br>2. Join the pieces of each half with their side tabs.<br>3. Glue the front's edge tabs onto the back.<br>4. Thread the hanger through the hole at the top tip of both halves.</p>
   <p class="desc" data-type="advent" data-conn="glue">1. Fold every line the same way and close each point with its side tab.<br>2. Fold the base tabs inward and glue them back to back with the tabs of the neighbouring points.<br>3. The open square on top takes the hanger and the light.</p>
-  <p class="desc" data-type="advent" data-conn="out">1. Fold the lines of each point the same way and close it with its side tab.<br>2. Fold its bands outward so they lie flat around the point's base, and bend their outer half along the middle line.<br>3. Lay the band of one point over its neighbour's band along their whole width and push a paper fastener through the holes in the middle, head outside – every joint is reachable from outside.<br>4. Glue a corner cap over every corner where the bands meet: fold it along its lines and lay each part on its face.<br>5. The open face on top takes the hanger and the light.</p>
-  <p class="desc" data-type="advent" data-conn="clip">1. Fold every line the same way and close each point with its side tab.<br>2. Fold the base tabs inward, lay them back to back with the tabs of the neighbouring points and join them with paper fasteners through the holes – no glue, so the star can be taken apart again.<br>3. The open square on top takes the hanger and the light.</p>
+  <p class="desc" data-type="advent" data-conn="clip">1. Fold every line of the points the same way and close each point with its side tab.<br>2. Fold the base walls up, away from the tip, so each point gets a frame around its base.<br>3. Join the points ring by ring from the bottom: lay the walls of two neighbours back to back and push a paper fastener through the holes – no glue, so the star can be taken apart again.<br>4. Put the last points on through the open face on top, reaching in to close their fasteners.<br>5. The open face on top takes the hanger and the light.</p>
   <p class="desc">Use the Explode slider in 3D to see how the pieces go together. Light only with LEDs.</p>
   <footer>
     © 2026 sonarkon ·
@@ -355,18 +352,14 @@ function adventStar(p) {
   const F = B.faces.map((fc, i) => ({ pts: fc.pts.map(q => q.map(v => v * k)), c: fc.c.map(v => v * k), n: fc.n, sides: fc.sides, kind: 'p' + fc.sides, open: i === B.open }));
   const dist = {}; for (const fc of F) dist[fc.sides] = Math.hypot(...fc.c);
   const T = dist[B.main] + p.len;
-  // bands: each point stands on its face shrunk by half the band width; the band around it lies
-  // in the face's plane up to the edge and goes on over the neighbour's band (see pointNet)
-  const h = p.conn === 'out' ? bandH(p) : 0, shrink = n => 1 - h / (k / (2 * Math.tan(Math.PI / n)));
-  if (h) for (const fc of F) { fc.core = fc.pts; const s = shrink(fc.sides); fc.pts = fc.pts.map(q => q.map((v, i) => fc.c[i] + (v - fc.c[i]) * s)); }
   const tipR = n => n === B.main ? T : dist[n] + (T - dist[n]) * (1 - p.aAlt / 100);
   for (const fc of F) fc.tip = fc.n.map(v => v * tipR(fc.sides));
   const kinds = Object.keys(dist).map(Number).sort((u, w) => w - u).map(n => ({
     sides: n, kind: 'p' + n, name: POLY_NAME[n] || `${n}-sided`,
     count: F.filter(fc => fc.sides === n && !fc.open).length,
-    a: k * shrink(n), slant: Math.hypot(tipR(n) - dist[n], k * shrink(n) / (2 * Math.sin(Math.PI / n))),
+    slant: Math.hypot(tipR(n) - dist[n], k / (2 * Math.sin(Math.PI / n))),
   }));
-  return { F, T, kinds, minSides: Math.min(...Object.keys(dist).map(Number)), main: B.main, edges: B.edges, openSides: B.main, points: F.length - 1, base: BASES[p.base].name };
+  return { F, T, kinds, main: B.main, edges: B.edges, openSides: B.main, points: F.length - 1, base: BASES[p.base].name };
 }
 // A tab glued onto a face must stay inside it: at a corner with angle `ang` (between the
 // tab's edge and the face's other edge) its end is drawn in by width / tan(ang), and its corner
@@ -381,61 +374,8 @@ function fitTab(L, i0, i1, w) {
   return [i0 * k, i1 * k, w * k];
 }
 // base tabs: wide enough for a fastener hole when the points are clipped together
-// fasteners: through bands around the points ('out', the classic way) or through tabs inside ('clip')
-const clipped = p => p.conn === 'clip' || p.conn === 'out';
+const clipped = p => p.conn === 'clip';
 const baseTabW = p => p.type === 'advent' && clipped(p) ? Math.max(p.tab, p.clipD * 3 + 2) : p.tab;
-// half the band width, kept so the triangular points still have a base and the hole fits
-const bandH = p => Math.max(p.clipD / 2 + 2, Math.min(p.band, (p.edge - 8) / 1.8) / 2);
-// a band on a point's base edge (net and 3D share this): its ends are drawn in by c1 (so the bands
-// of one point don't overlap when flat; a small notch between them) and, past the middle line, by c2 (along the neighbour's corner)
-function bandShape(n, s, a, p, m) {
-  const alpha = 2 * Math.asin(a / 2 / s), h = bandH(p), c1 = Math.max(0, h * Math.tan(alpha / 2) - 0.4);
-  const c2 = Math.min(h * Math.tan(Math.PI / m), (a + 2 * c1 - 2) / 2);
-  return { h, c1, c2, len: a + 2 * c1 };
-}
-// fastener holes along a band's middle line, as offsets from its middle – one, or two on long edges
-function bandSpots(p, m) {
-  const k = p.edge, h = bandH(p), q = k / 4;
-  // two only where both stay clear of the corner caps' reach along the edge (h·tan(π/m))
-  return k >= 55 && q + p.clipD < (k - 2 * h * Math.tan(Math.PI / m)) / 2 && k / 2 - q - p.clipD > h * Math.tan(Math.PI / m) + 1 ? [-q, q] : [0];
-}
-// Corner caps: flat, a point's bands can't reach into its corners (unfolded, a point lacks the
-// paper there), so where the bands meet a cap covers the corner. Around every corner of the base
-// it is one kite per face – corner, along both edges to the band's width, the point's base corner –
-// cut open along one edge, so it lies flat and closes when folded. Glued over the bands.
-const CAP_CLEAR = 0.6;
-function capFans(S) {
-  const key = q => q.map(v => v.toFixed(3)).join(','), seen = new Map();
-  for (const fc of S.F) for (const q of fc.core) if (!seen.has(key(q))) seen.set(key(q), q);
-  return [...seen.values()].map(V => {
-    const nrm = norm(V), t1 = norm(cross(nrm, Math.abs(nrm[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), t2 = cross(nrm, t1);
-    let fs = S.F.filter(fc => fc.core.some(q => key(q) === key(V))).map(fc => {
-      const w = sub(fc.c, V); return { fc, ang: Math.atan2(dot(w, t2), dot(w, t1)) };
-    }).sort((x, y) => x.ang - y.ang).map(x => x.fc);
-    const start = fs.findIndex(fc => fc.sides === Math.min(...fs.map(g => g.sides)));
-    fs = [...fs.slice(start), ...fs.slice(0, start)];
-    return { V, nrm, kites: fs.map((fc, i) => {
-      const j = fc.core.findIndex(q => key(q) === key(V)), n = fc.sides, a = fc.core[(j + n - 1) % n], b = fc.core[(j + 1) % n];
-      const nextF = fs[(i + 1) % fs.length], toNext = nextF.core.some(q => key(q) === key(b));
-      const Q = fc.pts[j], dq = Math.hypot(...sub(Q, V));
-      return { fc, from: toNext ? a : b, to: toNext ? b : a, Q: V.map((v, k) => v + (Q[k] - v) * (1 - CAP_CLEAR / dq)) };
-    }) };
-  });
-}
-// the flat cap: the kites side by side around the corner, in the order of the fan
-function capNet(fan, h) {
-  const poly = [[0, 0]], tris = [], folds = [], L = [];
-  let th = 0;
-  fan.kites.forEach((kt, i) => {
-    const ang = Math.PI - 2 * Math.PI / kt.fc.sides, l = h / Math.tan(ang / 2), dq = Math.hypot(...sub(kt.Q, fan.V));
-    const pt = (a, d) => [d * Math.cos(a), d * Math.sin(a)];
-    const E0 = pt(th, l), Q = pt(th + ang / 2, dq), E1 = pt(th + ang, l);
-    poly.push(E0, Q, E1); tris.push([[0, 0], E0, Q], [[0, 0], Q, E1]); L.push(l);
-    if (i) folds.push([[0, 0], pt(th, Math.min(l, L[i - 1]))]);
-    th += ang;
-  });
-  return { poly, folds, decor: [], tris, kites: fan.kites.length };
-}
 // where along a base edge of length L the fastener holes go (two on long edges, else one);
 // decided with the triangular points' larger inset, so both tabs of every edge match
 function clipSpots(L, p) {
@@ -443,7 +383,7 @@ function clipSpots(L, p) {
   return L >= 55 && two[0] >= room ? two : [L / 2];
 }
 // one point, flat: a fan of n triangles around the tip, a side tab and base tabs
-function pointNet(n, s, a, p, m = 3) {
+function pointNet(n, s, a, p) {
   const alpha = 2 * Math.asin(a / 2 / s), start = Math.PI / 2 - n * alpha / 2, tw = p.tab;
   const B = []; for (let k = 0; k <= n; k++) B.push([s * Math.cos(start + k * alpha), s * Math.sin(start + k * alpha)]);
   const A = [0, 0];
@@ -453,30 +393,19 @@ function pointNet(n, s, a, p, m = 3) {
     return [[P[0] + ux * i0 + nx * w, P[1] + uy * i0 + ny * w], [R[0] - ux * i1 + nx * w, R[1] - uy * i1 + ny * w]];
   };
   // side tab: glued under the neighbouring triangle (apex angle alpha, base angles beta);
-  // base tabs: folded inward at the core face, drawn in by the face's corner angle – or bands around the point
+  // base walls: folded inward at the core face, drawn in by the face's corner angle
   const beta = (Math.PI - alpha) / 2, corner = Math.PI - 2 * Math.PI / n, wb = baseTabW(p), ib = wb / Math.tan(corner / 2) + 0.5;
   const poly = [A], side = tab(A, B[0], [insetFor(alpha, tw), insetFor(beta, tw)]);
   poly.push(side[0], side[1], B[0]);
-  const band = p.type === 'advent' && p.conn === 'out', bs = band && bandShape(n, s, a, p, m), mids = [];
-  for (let k = 0; k < n; k++) {
-    if (!band) { const t = tab(B[k], B[k + 1], [ib, ib], wb); poly.push(t[0], t[1], B[k + 1]); continue; }
-    const P = B[k], R = B[k + 1], L = Math.hypot(R[0] - P[0], R[1] - P[1]), u = [(R[0] - P[0]) / L, (R[1] - P[1]) / L], nr = [u[1], -u[0]];
-    const at = (Q, du, dn) => [Q[0] + u[0] * du + nr[0] * dn, Q[1] + u[1] * du + nr[1] * dn];
-    const P1 = at(P, -bs.c1, bs.h), R1 = at(R, bs.c1, bs.h);
-    poly.push(P1, at(P1, bs.c2, bs.h), at(R1, -bs.c2, bs.h), R1, R);
-    mids.push([P1, R1]);
-  }
-  const folds = [[A, B[0]], ...mids];
+  for (let k = 0; k < n; k++) { const t = tab(B[k], B[k + 1], [ib, ib], wb); poly.push(t[0], t[1], B[k + 1]); }
+  const folds = [[A, B[0]]];
   for (let k = 1; k < n; k++) folds.push([A, B[k]]);
   for (let k = 0; k < n; k++) folds.push([B[k], B[k + 1]]);
   const decor = [];
   for (let k = 0; k < n; k++) decor.push(...patternTri(A, B[k], B[k + 1], p, 11 + k, 0, { ac: k === n - 1 }));
   // paper fasteners: holes in the base tabs, symmetric about the edge's middle and half the tab
   // width from the fold – so they meet the holes of the neighbour's tab, folded back to back
-  if (band) for (const [P1, R1] of mids) {
-    const L = Math.hypot(R1[0] - P1[0], R1[1] - P1[1]), ux = (R1[0] - P1[0]) / L, uy = (R1[1] - P1[1]) / L;
-    for (const o of bandSpots(p, m)) decor.push(`<circle cx="${f((P1[0] + R1[0]) / 2 + ux * o)}" cy="${f((P1[1] + R1[1]) / 2 + uy * o)}" r="${f(p.clipD / 2)}"/>`);
-  } else if (clipped(p)) for (let k = 0; k < n; k++) {
+  if (clipped(p)) for (let k = 0; k < n; k++) {
     const P0 = B[k], P1 = B[k + 1], L = Math.hypot(P1[0] - P0[0], P1[1] - P0[1]), ux = (P1[0] - P0[0]) / L, uy = (P1[1] - P0[1]) / L;
     for (const t of clipSpots(L, p)) decor.push(`<circle cx="${f(P0[0] + ux * t + uy * wb / 2)}" cy="${f(P0[1] + uy * t - ux * wb / 2)}" r="${f(p.clipD / 2)}"/>`);
   }
@@ -649,8 +578,7 @@ function starPieces(p) {
     }
   } else {
     S = adventStar(p);
-    for (const kd of S.kinds) add(kd.kind, pointNet(kd.sides, kd.slant, kd.a, p, S.minSides), kd.count + (kd.sides === S.main ? p.spare : 0), i => `${kd.name} point ${i + 1}`);
-    if (p.conn === 'out') { const fans = capFans(S); add('cap', capNet(fans[0], bandH(p)), fans.length, i => `Corner cap ${i + 1}`); }
+    for (const kd of S.kinds) add(kd.kind, pointNet(kd.sides, kd.slant, p.edge, p), kd.count + (kd.sides === S.main ? p.spare : 0), i => `${kd.name} point ${i + 1}`);
   }
   return { S, pieces };
 }
@@ -854,7 +782,7 @@ function pieces3d(p) {
       if (dot(nrm, c) < 0) { tt = [tt[0], tt[2], tt[1]]; t2 = [t2[0], t2[2], t2[1]]; }
       for (let j = 0; j < 3; j++) { pos.push(...tt[j]); uv.push((t2[j][0] - x0) / w, 1 - (t2[j][1] - y0) / h); }
     });
-    list.push({ pos, uv, net, box: [x0, y0, w, h], move, tint, tabs, studs, flange: p.type === 'advent' && p.conn === 'out' });
+    list.push({ pos, uv, net, box: [x0, y0, w, h], move, tint, tabs, studs });
   };
   // a tab on the edge a→b, folded towards the point `to` (in the plane through the edge and that point)
   const tw = p.tab;
@@ -885,52 +813,31 @@ function pieces3d(p) {
     });
   } else {
     const S = adventStar(p), nets = {};
-    for (const kd of S.kinds) nets[kd.kind] = pointNet(kd.sides, kd.slant, kd.a, p, S.minSides);
+    for (const kd of S.kinds) nets[kd.kind] = pointNet(kd.sides, kd.slant, p.edge, p);
     S.F.forEach((fc, i) => {
       if (fc.open) return;
       const tris3 = [];
       const np = fc.pts.length, key = q => q.map(v => v.toFixed(3)).join(',');
       for (let j = 0; j < np; j++) tris3.push([fc.tip, fc.pts[j], fc.pts[(j + 1) % np]]);
-      const out = p.conn === 'out', studs = [];
-      // base tabs fold inward into the plane halfway between this face and its neighbour (glued back to back
-      // with the neighbour's tab); the side tab goes inside the point, under its neighbouring triangle
+      const studs = [];
+      // base walls fold inward into the plane halfway between this face and its neighbour (back to back
+      // with the neighbour's wall); the side tab goes inside the point, under its neighbouring triangle
       const tabs = [tab3(fc.tip, fc.pts[0], fc.pts[np - 1], insetFor(ang3(fc.tip, fc.pts[0], fc.pts[np - 1]), tw), insetFor(ang3(fc.pts[0], fc.tip, fc.pts[np - 1]), tw))];
-      const wb = baseTabW(p), ib = wb / Math.tan((Math.PI - 2 * Math.PI / np) / 2) + 0.5, core = fc.core || fc.pts;
-      const kd = S.kinds.find(q => q.kind === fc.kind), bs = out && bandShape(np, kd.slant, kd.a, p, S.minSides);
+      const wb = baseTabW(p), ib = wb / Math.tan((Math.PI - 2 * Math.PI / np) / 2) + 0.5;
       for (let j = 0; j < np; j++) {
-        const a = fc.pts[j], b = fc.pts[(j + 1) % np], ca = core[j], cb = core[(j + 1) % np];
-        const g = S.F.find(o => o !== fc && (o.core || o.pts).some(q => key(q) === key(ca)) && (o.core || o.pts).some(q => key(q) === key(cb)));
-        if (out) {
-          // the band: flat around the point up to the edge, then over the neighbour's band; the piece
-          // with the lower index lies on top. Fastener heads once per joint, on the middle line.
-          const u = norm(sub(b, a)), cm = ca.map((v, i) => (v + cb[i]) / 2), n1 = norm(sub(cm, a.map((v, i) => (v + b[i]) / 2)));
-          const gc = sub(g.c, cm), n2 = norm(gc.map((v, i) => v - u[i] * dot(gc, u)));
-          const gi = S.F.indexOf(g), lift = 0.25 + (i < gi ? 0.3 : 0), up = (q, nn) => q.map((v, i) => v + nn[i] * lift);
-          const at = (Q, du, nn, dn) => Q.map((v, i) => v + u[i] * du + nn[i] * dn);
-          const P1 = at(a, -bs.c1, n1, bs.h), R1 = at(b, bs.c1, n1, bs.h), P2 = at(P1, bs.c2, n2, bs.h), R2 = at(R1, -bs.c2, n2, bs.h);
-          tabs.push([a, b, R1, P1].map(q => up(q, fc.n)), [P1, R1, R2, P2].map(q => up(q, g.n)));
-          if (!g.open && gi > i) for (const o of bandSpots(p, S.minSides)) studs.push(cm.map((v, i) => v + u[i] * o + (fc.n[i] + g.n[i]) * 0.5));
-          continue;
-        }
-        // inside: into the plane halfway between this face and its neighbour
+        const a = fc.pts[j], b = fc.pts[(j + 1) % np];
+        const g = S.F.find(o => o !== fc && o.pts.some(q => key(q) === key(a)) && o.pts.some(q => key(q) === key(b)));
         const mid = a.map((v, i) => (v + b[i]) / 2), dir = norm(fc.n.map((v, i) => -(v + (g ? g.n[i] : v)) - fc.n[i] * 0.08));
-        tabs.push(tab3(a, b, mid.map((v, i) => v + dir[i] * 10), ib, ib, wb));
+        const t4 = tab3(a, b, mid.map((v, i) => v + dir[i] * 10), ib, ib, wb);
+        tabs.push(t4);
+        // fastener heads (shown when exploded): once per joint, at the holes
+        if (clipped(p) && g && !g.open && S.F.indexOf(g) > i) {
+          const L = Math.hypot(...sub(b, a)), u = norm(sub(b, a)), dv = norm(sub(t4[3], t4[0]));
+          for (const t of clipSpots(L, p)) studs.push(a.map((v, k) => v + u[k] * t + dv[k] * wb / 2));
+        }
       }
       push(tris3, nets[fc.kind], fc.n.map(v => v * S.T * 0.55), fc.sides === S.main ? i % 3 : 3 + (5 - fc.sides), tabs, studs);
     });
-    // corner caps, over the bands
-    if (p.conn === 'out') {
-      const fans = capFans(S), net = capNet(fans[0], bandH(p));
-      for (const fan of fans) {
-        const tris3 = [], up = q => q.map((v, k) => v + fan.nrm[k] * 0.9), V = up(fan.V);
-        for (const kt of fan.kites) {
-          const ang = Math.PI - 2 * Math.PI / kt.fc.sides, l = bandH(p) / Math.tan(ang / 2);
-          const E = q => up(fan.V.map((v, k) => v + (q[k] - v) * l / Math.hypot(...sub(q, fan.V))));
-          tris3.push([V, E(kt.from), up(kt.Q)], [V, up(kt.Q), E(kt.to)]);
-        }
-        push(tris3, net, fan.nrm.map(v => v * S.T * 0.5), 2);
-      }
-    }
   }
   return list;
 }
@@ -964,7 +871,7 @@ function holeTexture(net, box, p) {
 }
 function update3d() {
   if (!three) return;
-  const p = params(), key = JSON.stringify([p.type, p.wN, p.wD, p.wIn, p.wH, p.wAlt, p.base, p.aAlt, p.wHang, p.wHole, p.wHangAt, p.wHangDist, p.edge, p.len, p.pat, p.pSize, p.pGap, p.pMargin, p.pSides, p.tab, p.fold, p.conn, p.clipD, p.band]);
+  const p = params(), key = JSON.stringify([p.type, p.wN, p.wD, p.wIn, p.wH, p.wAlt, p.base, p.aAlt, p.wHang, p.wHole, p.wHangAt, p.wHangDist, p.edge, p.len, p.pat, p.pSize, p.pGap, p.pMargin, p.pSides, p.tab, p.fold, p.conn, p.clipD]);
   if (key !== three.key) {
     three.key = key;
     for (const m of [...three.group.children]) { three.group.remove(m); m.geometry.dispose(); m.material.dispose(); m.userData.inner.material.dispose(); m.userData.tabs.geometry.dispose(); m.userData.tabs.material.dispose(); }
@@ -982,14 +889,14 @@ function update3d() {
       for (const [a, b, c, d] of pc.tabs) tp.push(...a, ...b, ...c, ...a, ...c, ...d);
       const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(tp, 3)); tg.computeVertexNormals();
       const tabMesh = new THREE.Mesh(tg, new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
-      tabMesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(tg, 1), new THREE.LineBasicMaterial({ color: pc.flange ? 0xd9b77a : 0xb4441c })));
+      tabMesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(tg, 1), new THREE.LineBasicMaterial({ color: 0xb4441c })));
       outer.add(tabMesh);
-      // brass fastener heads on the bands
+      // brass fastener heads
       if (pc.studs.length) {
         const r = Math.max(1.6, p.clipD * 0.9), sg = new THREE.SphereGeometry(r, 12, 8), sm = new THREE.MeshStandardMaterial({ color: 0xd8b45c, metalness: 0.3, roughness: 0.4 });
         for (const q of pc.studs) { const st = new THREE.Mesh(sg, sm); st.position.set(...q); tabMesh.add(st); }
       }
-      outer.userData = { move: pc.move, tint: pc.tint, inner, tabs: tabMesh, flange: pc.flange };
+      outer.userData = { move: pc.move, tint: pc.tint, inner, tabs: tabMesh };
       three.group.add(outer);
     }
     const T = p.type === 'window' ? p.wD / 2 : adventStar(p).T, d = T * 4.8;
@@ -1015,11 +922,11 @@ function applyLook(p, light) {
       i.color.copy(c).multiplyScalar(0.7); i.emissive.set(0x000000); i.emissiveIntensity = 0;
     }
     m.children[1].material.opacity = light ? 0.15 : 0.5;
-    m.userData.tabs.material.color.copy(c).lerp(new THREE.Color(0xe07a50), m.userData.flange ? 0.08 : 0.35); m.userData.tabs.material.emissive.copy(light ? warm : new THREE.Color(0)); m.userData.tabs.material.emissiveIntensity = light ? 0.5 : 0;
+    m.userData.tabs.material.color.copy(c).lerp(new THREE.Color(0xe07a50), 0.35); m.userData.tabs.material.emissive.copy(light ? warm : new THREE.Color(0)); m.userData.tabs.material.emissiveIntensity = light ? 0.5 : 0;
   }
   three.hemi.intensity = light ? 0.08 : 0.75; three.dir.intensity = light ? 0.05 : 0.55;
 }
-function applyExplode(e) { for (const m of three.group.children) { m.position.set(...m.userData.move.map(v => v * e)); m.userData.tabs.visible = e > 0.02 || m.userData.flange; } }
+function applyExplode(e) { for (const m of three.group.children) { m.position.set(...m.userData.move.map(v => v * e)); m.userData.tabs.visible = e > 0.02; } }
 
 // ---------------------------------------------------------------- UI
 function params() {
@@ -1029,7 +936,7 @@ function params() {
     wN: Math.round(Math.min(16, Math.max(4, v('wN')))), wD: Math.max(40, v('wD')), wIn: Math.min(80, Math.max(10, v('wIn'))), wH: Math.max(1, v('wH')),
     wAlt: Math.min(80, v('wAlt')), base: $('base').value, aAlt: Math.min(90, v('aAlt')),
     wHang: v('wHang'), wHole: v('wHole'), wHangAt: $('wHangAt').value, wHangDist: Math.max(1, v('wHangDist')), edge: Math.max(5, v('edge')), len: Math.max(5, v('len')), spare: Math.min(5, Math.round(v('spare'))),
-    conn: $('conn').value, clipD: Math.max(1, v('clipD')), band: Math.max(4, v('band')),
+    conn: $('conn').value, clipD: Math.max(1, v('clipD')),
     pat: $('pat').value, pSize: Math.max(0.5, v('pSize')), pGap: Math.max(1, v('pGap')), pMargin: Math.max(0.3, v('pMargin')), pSides: $('pSides').value,
     mat: $('mat').value, col: $('col').value, light: $('lightBtn').getAttribute('aria-pressed') === 'true', tab: Math.max(2, v('tab')), fold: $('foldMode').value, bedW: v('bedW'), bedH: v('bedH'),
   };
@@ -1055,11 +962,6 @@ function advice(p, D) {
   if (p.pat !== 'none' && p.pMargin < minBridge) notes.push(['warn', `Solid border ${p.pMargin} mm is thin for this paper – keep at least ${f(minBridge)} mm or it may tear along the folds.`]);
   if (['dots', 'grad', 'stars'].includes(p.pat) && p.pGap - p.pSize < minBridge) notes.push(['warn', `Bridges between the cut-outs are ${f(p.pGap - p.pSize)} mm – keep at least ${f(minBridge)} mm (more spacing or smaller cut-outs).`]);
   if (p.pat !== 'none' && p.pMargin < tabBorder(p)) notes.push(['note', `ⓘ Solid border ${p.pMargin} mm is narrower than the tabs (${p.tab} mm): where a tab is glued under a face, the border there is kept at ${f(tabBorder(p))} mm automatically.`]);
-  if (p.type === 'advent' && p.conn === 'out') {
-    const bw = 2 * bandH(p), aMin = Math.min(...adventStar(p).kinds.map(kd => kd.a));
-    if (bw < p.band - 0.01) notes.push(['note', `ⓘ Bands are ${f(bw)} mm wide – narrower than set, so the smallest points keep a base.`]);
-    if (aMin < 12) notes.push(['warn', `The smallest points stand on only ${f(aMin)} mm – make the base edge longer or the bands narrower.`]);
-  }
   if (p.tab < minTab) notes.push(['warn', `Tabs ${p.tab} mm are narrow for this size – about ${Math.round(minTab)} mm glue better.`]);
   return { m, minBridge, minTab, notes };
 }
@@ -1070,7 +972,7 @@ function render() {
   document.querySelectorAll('[data-type]').forEach(el => { el.hidden = el.dataset.type !== p.type; });
   $('sizeRow').hidden = $('gapRow').hidden = p.pat === 'window' || p.pat === 'none';
   $('marginRow').hidden = p.pat === 'none';
-  $('clipRow').hidden = !clipped(p); $('bandRow').hidden = p.conn !== 'out';
+  $('clipRow').hidden = !clipped(p);
   if (p.type === 'advent') { const S = adventStar(p); $('adventDesc').textContent = `${S.points} points on ${aAn(S.base.toLowerCase())} – ${S.kinds.map(kd => `${kd.count} ${kd.name.toLowerCase()}`).join(', ')}; the ${POLY_NAME[S.main].toLowerCase()} face on top stays open for the hanger and the light.`; }
   document.querySelectorAll('[data-conn]').forEach(el => { el.hidden = p.type !== 'advent' || el.dataset.conn !== p.conn; });
   $('marginRow').classList.toggle('narrow', p.pat !== 'none' && p.pMargin < tabBorder(p));
@@ -1097,10 +999,9 @@ function render() {
   } else {
     const S = L.S, cuts = L.pieces.reduce((a, x) => a + x.net.decor.length, 0);
     // fasteners: one or two per edge of the base, the open face's edges have no neighbour
-    const holes = p.conn === 'out' ? bandSpots(p, S.minSides).length : clipped(p) ? clipSpots(p.edge, p).length : 0, nClips = (S.edges - S.openSides) * holes;
+    const holes = clipped(p) ? clipSpots(p.edge, p).length : 0, nClips = (S.edges - S.openSides) * holes;
     html += `<div class="row"><span>Points</span><b>${S.points}</b></div><p>${S.kinds.map(kd => `${kd.count} ${kd.name.toLowerCase()} points (edge ${kd.slant.toFixed(1)} mm)`).join(' · ')} on ${aAn(S.base.toLowerCase())}${p.spare ? `, plus ${p.spare} spare ${POLY_NAME[S.main].toLowerCase()} point${p.spare > 1 ? 's' : ''} on the sheets` : ''}.</p>`;
-    if (p.conn === 'out') html += `<p><b>${capFans(S).length} corner caps</b> glued over the corners where the bands meet.</p>`;
-    if (nClips) html += `<p><b>${nClips} paper fasteners</b> (Ø ${p.clipD} mm), ${holes} per joint; ${p.conn === 'out' ? `bands ${f(2 * bandH(p))} mm wide` : `base tabs ${f(baseTabW(p))} mm`}.</p>`;
+    if (nClips) html += `<p><b>${nClips} paper fasteners</b> (Ø ${p.clipD} mm), ${holes} per joint; base walls ${f(baseTabW(p))} mm.</p>`;
     if (p.pat !== 'none') html += `<p>${cuts - L.pieces.reduce((a, x) => a + x.net.tris.length * holes, 0)} cut-outs in all.</p>`;   // without the fastener holes
   }
   if (!L.sheets) { html += `<p class="bad">A piece does not fit on the sheet – make the sheet bigger or the star smaller.</p>`; $('sheet').innerHTML = ''; }
@@ -1345,7 +1246,7 @@ function drawingSvg(p, url) {
   const psc = fit(1, 1, 1 / Math.min(...kinds.map(k => Math.min((cellW - 8) / k.bb.w, (cellH - 6) / k.bb.h))), 1).sc;
   const pl = fit(1, 1, 1 / psc, 1);
   label(P4, `PIECES  ${pl.label}`);
-  const names = { cap: 'Corner cap', front: 'Front', back: 'Back', p3: 'Triangular point', p4: 'Square point', p5: 'Pentagonal point' };
+  const names = { front: 'Front', back: 'Back', p3: 'Triangular point', p4: 'Square point', p5: 'Pentagonal point' };
   kinds.forEach((k, i) => {
     const ox = P4.x + 5 + i * cellW + (cellW - k.bb.w * pl.sc) / 2, oy = P4.y + 14, tx = x => ox + (x - k.bb.x0) * pl.sc, ty = y => oy + (y - k.bb.y0) * pl.sc;
     const pts = k.net.poly.map(q => `${f(tx(q[0]))},${f(ty(q[1]))}`).join(' ');
