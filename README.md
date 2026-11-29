@@ -41,7 +41,7 @@ Paper 120 g/m², vellum, card 160 / 220 / 300 g/m² and polypropylene 0.3 / 0.5 
 
 ## Sheets and fitting
 
-The pieces are nested on sheets of the set size: each one is tried in several rotations and placed at the first free spot from the top left, so fan-shaped pieces interlock. **Fit to paper** finds the largest star whose pieces fit on the number of sheets you have – or shrinks a star that is too big.
+The pieces are nested on sheets of the set size: each one is tried in up to 24 rotations and placed where it uses the least height, so fan-shaped pieces interlock; several orders are tried and the most compact layout wins (fewest sheets, then the least height on the last one). While you change settings a quick layout is shown, the full one follows a moment later and is always used for saving. **Fit to paper** finds the largest star whose pieces fit on the number of sheets you have – or shrinks a star that is too big.
 
 ![The pieces nested on the sheet: red cut, blue fold](images/star-o-matic-pieces.jpg)
 
@@ -51,14 +51,14 @@ The save button has a menu, like Kerf-O-Matic – choosing a format there only s
 
 | Format | Content |
 |---|---|
-| Cut sheets – SVG | one file per sheet for the laser: layer *Cut* (red) and *Fold* (blue, to score) |
+| Cut sheets – SVG | one file per sheet for the laser: every piece is one named group (e.g. *Square point 3*, *Front · piece 1 of 2*) with its scoring (blue) first, then the cut-outs and the outline last (red) – the colours set the layers in LightBurn |
 | Cut sheets – PDF | the sheets at actual size, black cuts and dashed folds – to print as a template |
 | Image – PNG | the 3D view as shown |
-| Construction drawing – PDF / PNG | the plan on A3 |
+| Construction drawing – PDF / PNG | the plan on A3, with a QR code that opens this star in the web app |
 
 Fold lines are either a score layer (engrave at low power) or perforated (2 mm cut, 1.5 mm bridge).
 
-**Load** reads the settings back from a cut-sheet SVG saved with Star-O-Matic – they travel with the file as metadata.
+**Load** reads the settings back from a cut-sheet SVG saved with Star-O-Matic – they travel with the file as metadata. Files from before that keep their star type, size and pattern in the file name, which Load reads as well.
 
 ## Assembly
 

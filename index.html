@@ -476,15 +476,23 @@ function patternTri(A, B, C, p, seed, keepR = 0, glued = {}) {
 // The pieces of a star (nets, not yet placed).
 function starPieces(p) {
   const pieces = [];
-  const add = (kind, net, count) => {
+  const add = (kind, net, count, name) => {
     const xs = net.poly.map(q => q[0]), ys = net.poly.map(q => q[1]);
     const bb = { x0: Math.min(...xs), y0: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
     let area = 0; net.poly.forEach((q, i) => { const r = net.poly[(i + 1) % net.poly.length]; area += q[0] * r[1] - r[0] * q[1]; });
-    for (let i = 0; i < count; i++) pieces.push({ kind, net, bb, area: Math.abs(area) / 2 });
+    for (let i = 0; i < count; i++) pieces.push({ kind, net, bb, area: Math.abs(area) / 2, name: name(i) });
   };
   let S = null;
-  if (p.type === 'window') { for (const nt of windowNets(p, false)) add('front', nt, 1); for (const nt of windowNets(p, true)) add('back', nt, 1); }
-  else { S = adventStar(p); add('sq', pointNet(4, S.sSq, p.edge, p), 17 + (p.spare ? 1 : 0)); add('tri', pointNet(3, S.sTri, p.edge, p), 8); }
+  if (p.type === 'window') {
+    for (const back of [false, true]) {
+      const nets = windowNets(p, back);
+      nets.forEach((nt, i) => add(back ? 'back' : 'front', nt, 1, () => `${back ? 'Back' : 'Front'} · piece ${i + 1} of ${nets.length}`));
+    }
+  } else {
+    S = adventStar(p);
+    add('sq', pointNet(4, S.sSq, p.edge, p), 17 + (p.spare ? 1 : 0), i => `Square point ${i + 1}`);
+    add('tri', pointNet(3, S.sTri, p.edge, p), 8, i => `Triangular point ${i + 1}`);
+  }
   return { S, pieces };
 }
 
@@ -518,15 +526,15 @@ function rasterize(poly, ang, cell) {
   }
   return { W, H, rows, ox, oy, ang };
 }
-function nest(pieces, bedW, bedH) {
-  const cell = Math.max(1.5, Math.min(bedW, bedH) / 160), Gw = Math.floor(bedW / cell), Gh = Math.floor(bedH / cell);
-  const steps = pieces.length <= 8 ? 12 : 8, cache = new Map(), sheets = [];
+function nest(pieces, bedW, bedH, quick = false) {
+  const cell = Math.max(1.2, Math.min(bedW, bedH) / (quick ? 160 : 200)), Gw = Math.floor(bedW / cell), Gh = Math.floor(bedH / cell);
+  const steps = quick ? (pieces.length <= 8 ? 12 : 8) : (pieces.length <= 8 ? 24 : 16), cache = new Map();
   const rastersOf = net => {
     if (!cache.has(net)) { const list = []; for (let k = 0; k < steps; k++) { const r = rasterize(net.poly, k * 2 * Math.PI / steps, cell); if (r.W <= Gw && r.H <= Gh) list.push(r); } cache.set(net, list); }
     return cache.get(net);
   };
   // free run to the right of each cell: a row span fits where the run is long enough
-  const newSheet = () => { const run = new Int32Array(Gw * Gh); for (let j = 0; j < Gh; j++) for (let i = 0; i < Gw; i++) run[j * Gw + i] = Gw - i; return { run, items: [] }; };
+  const newSheet = () => { const run = new Int32Array(Gw * Gh); for (let j = 0; j < Gh; j++) for (let i = 0; i < Gw; i++) run[j * Gw + i] = Gw - i; return { run, items: [], bottom: 0 }; };
   const fits = (run, R, px, py) => {
     for (let r = 0; r < R.H; r++) { const base = (py + r) * Gw + px; for (const [a, b] of R.rows[r]) if (run[base + a] < b - a + 1) return false; }
     return true;
@@ -538,39 +546,65 @@ function nest(pieces, bedW, bedH) {
       for (let i = Gw - 1; i >= 0; i--) if (run[base + i]) run[base + i] = i === Gw - 1 ? 1 : run[base + i + 1] + 1;
     }
   };
-  const order = [...pieces].sort((u, v) => v.area - u.area);
-  for (const pc of order) {
-    const Rs = rastersOf(pc.net);
-    if (!Rs.length) return null;                               // does not fit on a sheet in any rotation
-    let placed = false;
-    for (let si = 0; si <= sheets.length && !placed; si++) {
-      if (si === sheets.length) sheets.push(newSheet());
-      const sh = sheets[si];
-      let best = null;
-      for (const R of Rs) {
-        search: for (let py = 0; py + R.H <= Gh; py++) for (let px = 0; px + R.W <= Gw; px++) {
-          if (best && (py > best.py || (py === best.py && px >= best.px))) break search;
-          if (fits(sh.run, R, px, py)) { best = { R, px, py }; break search; }
+  // one greedy pass in a given order: each piece in the rotation and place whose lower edge is
+  // highest up (then furthest left) – the used height grows as little as possible
+  const pass = (order, byBottom) => {
+    const sheets = [];
+    for (const pc of order) {
+      const Rs = rastersOf(pc.net);
+      if (!Rs.length) return null;                             // does not fit on a sheet in any rotation
+      let placed = false;
+      for (let si = 0; si <= sheets.length && !placed; si++) {
+        if (si === sheets.length) sheets.push(newSheet());
+        const sh = sheets[si];
+        let best = null;
+        for (const R of Rs) {
+          search: for (let py = 0; py + R.H <= Gh; py++) {
+            const key = byBottom ? py + R.H : py;
+            if (best && key > best.key) break;
+            for (let px = 0; px + R.W <= Gw; px++) {
+              if (fits(sh.run, R, px, py)) {
+                if (!best || key < best.key || (key === best.key && px < best.px)) best = { R, px, py, key };
+                break search;
+              }
+            }
+          }
         }
+        if (best) {
+          occupy(sh.run, best.R, best.px, best.py);
+          sh.bottom = Math.max(sh.bottom, best.py + best.R.H);
+          sh.items.push({ ...pc, x: best.px * cell - best.R.ox, y: best.py * cell - best.R.oy, rot: best.R.ang * 180 / Math.PI });
+          placed = true;
+        } else if (!sh.items.length) return null;
       }
-      if (best) {
-        occupy(sh.run, best.R, best.px, best.py);
-        sh.items.push({ ...pc, x: best.px * cell - best.R.ox, y: best.py * cell - best.R.oy, rot: best.R.ang * 180 / Math.PI });
-        placed = true;
-      } else if (!sh.items.length) return null;
     }
+    return sheets;
+  };
+  // several orders, the most compact wins: fewest sheets, then the least height used on the last one
+  const box = pc => { const [x0, x1] = [pc.bb.w, pc.bb.h]; return { w: x0, h: x1 }; };
+  const orders = [(u, v) => v.area - u.area, (u, v) => box(v).h - box(u).h, (u, v) => Math.max(box(v).w, box(v).h) - Math.max(box(u).w, box(u).h)];
+  let best = null;
+  for (const cmp of quick ? orders.slice(0, 1) : orders) for (const byBottom of quick ? [false] : [false, true]) {
+    const sh = pass([...pieces].sort(cmp), byBottom);
+    if (!sh) return null;
+    const score = sh.length * 1e6 + sh.at(-1).bottom * cell;
+    if (!best || score < best.score) best = { sh, score };
   }
-  return sheets.map(sh => sh.items);
+  const items = best.sh.map(s => s.items);
+  if (quick) return Object.assign(items, { score: best.score });
+  // greedy packing is not monotonic: the coarse quick pass is a candidate too, so the full one is never worse
+  const q = nest(pieces, bedW, bedH, true);
+  return q && q.score < best.score ? q : items;
 }
-function layout(p) {
+function layout(p, quick = false) {
   const { S, pieces } = starPieces(p);
-  return { S, sheets: nest(pieces, p.bedW, p.bedH), pieces };
+  return { S, sheets: nest(pieces, p.bedW, p.bedH, quick), pieces, quick };
 }
 // Fit to paper: the largest star (scaled as a whole) whose pieces fit on the given number of sheets
 function fitToPaper() {
   const p = params(), want = Math.max(1, Math.round(+$('sheetsAvail').value || 1));
   const scaled = k => p.type === 'window' ? { ...p, wD: p.wD * k, wH: p.wH * k } : { ...p, edge: p.edge * k, len: p.len * k };
-  const ok = k => { const sh = nest(starPieces(scaled(k)).pieces, p.bedW, p.bedH); return sh && sh.length <= want; };
+  const ok = k => { const sh = nest(starPieces(scaled(k)).pieces, p.bedW, p.bedH, true); return sh && sh.length <= want; };
   let lo = 0.05, hi = 1;
   if (ok(1)) { hi = 2; while (ok(hi) && hi < 64) { lo = hi; hi *= 2; } lo = Math.max(lo, 1); }
   else while (!ok(lo) && lo > 0.005) lo /= 2;
@@ -591,26 +625,36 @@ function fitToPaper() {
 }
 function pieceSvg(pc, p) {
   const tr = `translate(${f(pc.x)},${f(pc.y)})${pc.rot ? ` rotate(${f(pc.rot)})` : ''}`, P = pts => pts.map(q => `${f(q[0])},${f(q[1])}`).join(' ');
-  let cut = `<polygon points="${P(pc.net.poly)}"/><g class="holes">${pc.net.decor.join('')}</g>`, fold = '';
+  const outline = `<polygon points="${P(pc.net.poly)}"/>`, holes = pc.net.decor.join('');
+  let perf = '', fold = '';
   for (const [a, b] of pc.net.folds) {
     if (p.fold === 'score') fold += `<line x1="${f(a[0])}" y1="${f(a[1])}" x2="${f(b[0])}" y2="${f(b[1])}"/>`;
     else {                                                     // perforation: 2 mm cut, 1.5 mm bridge
       const L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
-      for (let t = 1.5; t + 2 <= L - 1.5; t += 3.5) cut += `<line x1="${f(a[0] + ux * t)}" y1="${f(a[1] + uy * t)}" x2="${f(a[0] + ux * (t + 2))}" y2="${f(a[1] + uy * (t + 2))}"/>`;
+      for (let t = 1.5; t + 2 <= L - 1.5; t += 3.5) perf += `<line x1="${f(a[0] + ux * t)}" y1="${f(a[1] + uy * t)}" x2="${f(a[0] + ux * (t + 2))}" y2="${f(a[1] + uy * (t + 2))}"/>`;
     }
   }
-  return { cut: `<g transform="${tr}">${cut}</g>`, fold: fold ? `<g transform="${tr}">${fold}</g>` : '' };
+  return { tr, outline, holes, perf, fold,
+    cut: `<g transform="${tr}">${outline}<g class="holes">${holes}</g>${perf}</g>`, foldG: fold ? `<g transform="${tr}">${fold}</g>` : '' };
 }
 const shade = (hex, k) => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
 function sheetSvg(list, p, forFile) {
-  const cuts = [], folds = [];
-  for (const pc of list) { const s = pieceSvg(pc, p); cuts.push(s.cut); if (s.fold) folds.push(s.fold); }
-  const print = forFile === 'print', cutCol = print ? '#000000' : forFile ? '#ff0000' : 'var(--cut)', foldCol = print ? '#555555' : forFile ? '#0000ff' : 'var(--fold)';
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${p.bedW}mm" height="${p.bedH}mm" viewBox="0 0 ${p.bedW} ${p.bedH}">` +
-    (forFile === true ? `<metadata id="star-params">${JSON.stringify({ generator: 'Star-O-Matic', version: VERSION, ...p }).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</metadata>` : '') +
+  const print = forFile === 'print', file = forFile === true, cutCol = print ? '#000000' : forFile ? '#ff0000' : 'var(--cut)', foldCol = print ? '#555555' : forFile ? '#0000ff' : 'var(--fold)';
+  const head = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${p.bedW}mm" height="${p.bedH}mm" viewBox="0 0 ${p.bedW} ${p.bedH}">`;
+  const parts = list.map(pc => ({ pc, s: pieceSvg(pc, p) }));
+  if (file) {
+    // for the laser (LightBurn, Inkscape): one group per piece, named, with its scoring first, then the
+    // inner cuts and the outline last – the piece stays in place until it is cut out; colours set the layers
+    const red = `fill="none" stroke="${cutCol}" stroke-width="0.1"`, blue = `fill="none" stroke="${foldCol}" stroke-width="0.1"`;
+    const meta = `<metadata id="star-params">${JSON.stringify({ generator: 'Star-O-Matic', version: VERSION, ...p }).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</metadata>`;
+    return head + meta + parts.map(({ pc, s }, i) => `<g id="piece-${i + 1}" inkscape:label="${pc.name}" transform="${s.tr}">` +
+      (s.fold ? `<g ${blue}>${s.fold}</g>` : '') + (s.holes || s.perf ? `<g ${red}>${s.holes}${s.perf}</g>` : '') + `<g ${red}>${s.outline}</g></g>`).join('') + `</svg>`;
+  }
+  const cuts = parts.map(x => x.s.cut), folds = parts.map(x => x.s.foldG).filter(Boolean);
+  return head +
     (forFile ? '' : `<style>.holes{fill:${p.light ? '#ffd27a' : 'var(--sheetbg)'}}</style>`) +
-    `<g id="cut" inkscape:groupmode="layer" inkscape:label="Cut" fill="${forFile ? 'none' : p.light ? shade(p.col, 0.35) : p.col}" stroke="${cutCol}" stroke-width="${print ? 0.25 : forFile ? 0.1 : 0.35}">${cuts.join('')}</g>` +
-    (folds.length ? `<g id="fold" inkscape:groupmode="layer" inkscape:label="Fold (score)" fill="none" stroke="${foldCol}" stroke-width="${print ? 0.2 : forFile ? 0.1 : 0.35}"${print ? ' stroke-dasharray="2 1.5"' : ''}>${folds.join('')}</g>` : '') + `</svg>`;
+    `<g id="cut" inkscape:groupmode="layer" inkscape:label="Cut" fill="${forFile ? 'none' : p.light ? shade(p.col, 0.35) : p.col}" stroke="${cutCol}" stroke-width="${print ? 0.25 : 0.35}">${cuts.join('')}</g>` +
+    (folds.length ? `<g id="fold" inkscape:groupmode="layer" inkscape:label="Fold (score)" fill="none" stroke="${foldCol}" stroke-width="${print ? 0.2 : 0.35}"${print ? ' stroke-dasharray="2 1.5"' : ''}>${folds.join('')}</g>` : '') + `</svg>`;
 }
 
 // ---------------------------------------------------------------- 3D preview with explode
@@ -808,6 +852,7 @@ function advice(p, D) {
   return { m, minBridge, minTab, notes };
 }
 let last = null;
+let nestTimer = 0, fullNest = false;
 function render() {
   const p = params();
   document.querySelectorAll('[data-type]').forEach(el => { el.hidden = el.dataset.type !== p.type; });
@@ -823,7 +868,9 @@ function render() {
   $('three').hidden = !v3; $('explodeBar').hidden = !v3; $('spinBtn').hidden = !v3; $('lightBtn').hidden = plan;
   $('sheet').hidden = vm !== '2d'; $('plan').hidden = !plan;
   $('tag').textContent = v3 ? (three ? 'Drag to rotate · wheel to zoom' : $('tag').textContent) : plan ? 'Save it with the Save menu: PDF or PNG' : 'Red: cut · blue: fold';
-  const L = layout(p); last = { p, L };
+  const L = layout(p, !fullNest); last = { p, L };
+  clearTimeout(nestTimer);
+  if (!fullNest) nestTimer = setTimeout(() => { fullNest = true; try { render(); } finally { fullNest = false; } }, 350);
   const D = p.type === 'window' ? p.wD : 2 * L.S.T, A = advice(p, D);
   $('matInfo').innerHTML = `<div class="row"><span>Thickness</span><b>≈ ${A.m.t} mm</b></div><div class="row"><span>Good up to</span><b>Ø ${A.m.maxD} mm</b></div>` +
     `<div class="row"><span>Bridges / borders</span><b>≥ ${f(A.minBridge)} mm</b></div><div class="row"><span>Tabs</span><b>≈ ${Math.round(A.minTab)} mm</b></div>` +
@@ -877,22 +924,63 @@ $('loadFile').onchange = async e => {
   try {
     const doc = new DOMParser().parseFromString(await file.text(), 'image/svg+xml');
     const meta = doc.getElementById('star-params');
-    if (!meta) throw new Error('no settings');
-    writeParams(JSON.parse(meta.textContent));
-    render();
+    if (meta) { writeParams(JSON.parse(meta.textContent)); render(); return; }
+    // older files carry no settings – the file name holds the main values
+    const n = file.name, num = re => { const m = n.match(re); return m ? +m[1] : undefined; }, q = {};
+    if (/^window-star/.test(n)) Object.assign(q, { type: 'window', wN: num(/_(\d+)pt/), wD: num(/_d([\d.]+)/), wH: num(/_h([\d.]+)/) });
+    else if (/^advent-star|^herrnhut-star/.test(n)) Object.assign(q, { type: 'advent', edge: num(/_e([\d.]+)/), len: num(/_l([\d.]+)/) });
+    else throw new Error('unknown');
+    const pat = n.match(/_(sparkle|dots|grad|stars|window|none)_/); if (pat) q.pat = pat[1];
+    for (const k of Object.keys(q)) if (q[k] === undefined) delete q[k];
+    writeParams(q); render();
+    alert('This file was saved before Star-O-Matic stored its settings. The star type, size and pattern were read from the file name – check the other settings.');
   } catch (err) { alert('This file has no Star-O-Matic settings – load an SVG saved with Star-O-Matic (cut sheets).'); }
 };
 $('lightBtn').onclick = () => { const b = $('lightBtn'); b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true'); render(); };
 $('explode').addEventListener('input', () => { $('explodeVal').textContent = $('explode').value + ' %'; update3d(); });
+// ---- share link: the settings, deflated and base64url-encoded in the URL hash, so the
+// QR code on the plan opens this star in the web app (like Kerf-O-Matic)
+const APP_URL = 'https://sonarkon.github.io/star-o-matic/';
+const b64url = bytes => { let t = ''; for (const b of bytes) t += String.fromCharCode(b); return btoa(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+async function shareUrl(p) {
+  const { light, ...q } = p;
+  const data = new TextEncoder().encode(JSON.stringify(q));
+  const packed = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+  return APP_URL + '#s=' + b64url(packed);
+}
+async function readShareHash() {
+  const m = location.hash.match(/^#s=([\w-]+)$/);
+  if (!m) return;
+  const bin = atob(m[1].replace(/-/g, '+').replace(/_/g, '/')), bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+  writeParams(JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()));
+  history.replaceState(null, '', location.pathname + location.search);
+  render();
+}
+let qrLoading = null;
+const ensureQr = () => qrLoading || (qrLoading = load('https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js').catch(() => { qrLoading = null; }));
+function qrPath(text) {
+  if (typeof qrcode !== 'function') return null;
+  const qr = qrcode(0, 'L'); qr.addData(text, 'Byte'); qr.make();
+  const n = qr.getModuleCount(); let d = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c},${r}h1v1h-1z`;
+  return { d, n };
+}
+// the drawing with its QR code (the link is made asynchronously)
+async function drawingWithQr(p) {
+  const url = await Promise.all([ensureQr(), shareUrl(p)]).then(([, u]) => u).catch(() => null);
+  return drawingSvg(p, url);
+}
+
 // ---- plan view: the construction drawing, rebuilt a moment after the last change
 let planTimer = 0;
 function schedulePlan() {
   clearTimeout(planTimer);
   const box = $('plan'), old = box.querySelector('svg');
   if (old) old.style.opacity = '0.5';
-  planTimer = setTimeout(() => {
+  planTimer = setTimeout(async () => {
     if (!three) { box.innerHTML = `<p class="msg">The plan uses the 3D views – it needs an internet connection for three.js.</p>`; return; }
-    box.innerHTML = drawingSvg(last.p);
+    const p = last.p, svg = await drawingWithQr(p);
+    if (p === last.p) box.innerHTML = svg;
   }, old ? 300 : 0);
 }
 
@@ -931,6 +1019,7 @@ async function addSvgPage(pdf, svgText, w, h, first) {
 }
 async function exportAs(fmt) {
   if (!last) return;
+  if (last.L.quick) { clearTimeout(nestTimer); fullNest = true; try { render(); } finally { fullNest = false; } }
   const q = last.p, sheets = last.L.sheets;
   try {
     if (fmt === 'svg') {
@@ -949,14 +1038,14 @@ async function exportAs(fmt) {
     } else if (fmt === 'drawing') {
       if (!three) return alert('The drawing needs the 3D view (internet connection).');
       await ensurePdf();
-      const svgText = drawingSvg(q);
+      const svgText = await drawingWithQr(q);
       const pdf = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a3', compress: true });
       await addSvgPage(pdf, svgText, 420, 297, true);
       download(pdf.output('blob'), `${baseName(q)}_drawing.pdf`);
     } else if (fmt === 'drawpng') {
       if (!three) return alert('The drawing needs the 3D view (internet connection).');
       const W = 4200, H = 2970, im = new Image();
-      const url = URL.createObjectURL(new Blob([drawingSvg(q).replace('<svg ', `<svg width="${W}" height="${H}" `)], { type: 'image/svg+xml' }));
+      const url = URL.createObjectURL(new Blob([(await drawingWithQr(q)).replace('<svg ', `<svg width="${W}" height="${H}" `)], { type: 'image/svg+xml' }));
       await new Promise((res, rej) => { im.onload = res; im.onerror = rej; im.src = url; });
       const cv = document.createElement('canvas'); cv.width = W; cv.height = H; cv.getContext('2d').drawImage(im, 0, 0, W, H); URL.revokeObjectURL(url);
       download(await new Promise(r => cv.toBlob(r, 'image/png')), `${baseName(q)}_drawing.png`);
@@ -976,7 +1065,7 @@ function snapshot(camera, w, h, bg) {
 }
 
 // ---- construction drawing: one A3 sheet (units mm)
-function drawingSvg(p) {
+function drawingSvg(p, url) {
   const L = last.L, S = p.type === 'window' ? null : L.S, T = p.type === 'window' ? p.wD / 2 : S.T, D = 2 * T;
   const depth = p.type === 'window' ? 2 * p.wH : D;
   const ink = '#1d1b18', out = [], fs = 3.2, num = v => String(+v.toFixed(1));
@@ -1078,6 +1167,13 @@ function drawingSvg(p) {
     for (const w of words) { if ((line + ' ' + w).length > 70) { out.push(`<text x="${P5.x + 5}" y="${f(ly)}" font-size="2.7">${line}</text>`); ly += 3.6; line = '   ' + w; } else line = line ? line + ' ' + w : w; }
     out.push(`<text x="${P5.x + 5}" y="${f(ly)}" font-size="2.7">${line}</text>`); ly += 4.4;
   }
+  // QR code: opens this star in the web app
+  const qr = url && qrPath(url);
+  if (qr) {
+    const qs = 30, m = qs / (qr.n + 2), qx = P5.x + P5.w - qs - 4, qy = P5.y + P5.h - qs - 4;
+    out.push(`<rect x="${f(qx)}" y="${f(qy)}" width="${qs}" height="${qs}" fill="#fff"/><path transform="translate(${f(qx + m)},${f(qy + m)}) scale(${f(m)})" d="${qr.d}" fill="${ink}"/>`);
+    out.push(`<text x="${f(qx + qs / 2)}" y="${f(qy - 1.5)}" font-size="2.4" text-anchor="middle" fill="#444">Open in Star-O-Matic</text>`);
+  }
   out.push(`<text x="${P5.x + 5}" y="${P5.y + P5.h - 4}" font-size="2.6" fill="#666">${new Date().toISOString().slice(0, 10)} · Star-O-Matic v${VERSION} · all dimensions in mm</text>`);
   out.push('</svg>');
   return out.join('');
@@ -1091,6 +1187,7 @@ $('resetLink').onclick = e => {
   location.reload();
 };
 render();
+readShareHash().catch(() => {});
 init3d().catch(() => { $('tag').textContent = '3D preview needs an internet connection (three.js).'; });
 </script>
 </body>
