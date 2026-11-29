@@ -64,8 +64,8 @@
   .card .row { display: flex; justify-content: space-between; gap: 8px; }
   .card .row b { color: var(--text); text-align: right; }
   .big { font: 700 22px/1.1 Georgia, serif; color: var(--gold); }
-  label.narrow { color: var(--warn); }
-  label.narrow input[type=number] { border-color: var(--warn); box-shadow: 0 0 0 1px var(--warn); }
+  label.narrow input[type=number] { border-color: var(--gold); border-style: dashed; }
+  .note { color: var(--muted); }
   .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
   .desc { color: var(--muted); font-size: 12.5px; margin: 6px 0 0; }
   #view { grid-area: view; position: relative; min-width: 0; min-height: 0; background: var(--sky); }
@@ -90,7 +90,8 @@
   .menu button:hover { background: var(--input); }
   .menu button b { display: block; font-weight: 600; }
   .menu button span { color: var(--muted); font-size: 12px; }
-  .menu button[aria-checked=true] b::before { content: "✦ "; color: var(--gold); }
+  .menu button[aria-checked=true] { background: var(--input); }
+  .menu button[aria-checked=true] b::after { content: " ✓"; color: var(--muted); font-weight: 400; }
   .tools { display: flex; gap: 8px; align-items: center; }
   button.icon { display: grid; place-items: center; width: 36px; height: 34px; padding: 0; background: var(--panel); }
   button.icon[aria-pressed=true] { background: var(--gold); color: #1a1206; border-color: var(--gold); box-shadow: 0 0 14px #ffc46a99; }
@@ -146,6 +147,11 @@
     <label class="slide">Base edge (mm)<input type="range" min="15" max="120" step="1" data-for="edge"><input type="number" id="edge" value="40" min="10" step="1"></label>
     <label class="slide">Point length<input type="range" min="20" max="300" step="5" data-for="len"><input type="number" id="len" value="100" min="10" step="5"></label>
     <label class="check"><input type="checkbox" id="spare"> One spare square point</label>
+    <label>Points joined with<select id="conn">
+      <option value="glue">Glue – base tabs back to back</option>
+      <option value="clip">Paper fasteners – holes in the base tabs</option>
+    </select></label>
+    <label id="clipRow">Fastener hole Ø (mm)<input type="number" id="clipD" value="3" min="1" step="0.5"></label>
     <p class="desc">25 points on a rhombicuboctahedron – 17 square, 8 triangular; the top square stays open for the hanger and the light.</p>
   </details>
   <details open>
@@ -159,7 +165,7 @@
       <option value="none">None</option>
     </select></label>
     <label class="slide" id="sizeRow">Size (mm)<input type="range" min="1" max="30" step="0.5" data-for="pSize"><input type="number" id="pSize" value="7" min="1" step="0.5"></label>
-    <label class="slide" id="gapRow">Spacing (mm)<input type="range" min="3" max="50" step="0.5" data-for="pGap"><input type="number" id="pGap" value="14" min="2" step="0.5"></label>
+    <label class="slide" id="gapRow">Spacing (mm)<input type="range" min="3" max="50" step="0.5" data-for="pGap"><input type="number" id="pGap" value="12" min="2" step="0.5"></label>
     <label class="slide" id="marginRow"><span id="marginLbl">Solid border (mm)</span><input type="range" min="0.5" max="20" step="0.5" data-for="pMargin"><input type="number" id="pMargin" value="4" min="0.5" step="0.5"></label>
     <label data-type="window">On<select id="pSides">
       <option value="both">Front and back</option>
@@ -220,7 +226,8 @@
   <div class="card" id="info"></div>
   <h2>Assembly</h2>
   <p class="desc" data-type="window">1. Fold the lines to the tips as mountains, the lines to the inner corners as valleys.<br>2. Join the pieces of each half with their side tabs.<br>3. Glue the front's edge tabs onto the back.<br>4. Thread the hanger through the hole at the top tip of both halves.</p>
-  <p class="desc" data-type="advent">1. Fold every line the same way and close each point with its side tab.<br>2. Fold the base tabs inward and glue them back to back with the tabs of the neighbouring points.<br>3. The open square on top takes the hanger and the light.</p>
+  <p class="desc" data-type="advent" data-conn="glue">1. Fold every line the same way and close each point with its side tab.<br>2. Fold the base tabs inward and glue them back to back with the tabs of the neighbouring points.<br>3. The open square on top takes the hanger and the light.</p>
+  <p class="desc" data-type="advent" data-conn="clip">1. Fold every line the same way and close each point with its side tab.<br>2. Fold the base tabs inward, lay them back to back with the tabs of the neighbouring points and join them with paper fasteners through the holes – no glue, so the star can be taken apart again.<br>3. The open square on top takes the hanger and the light.</p>
   <p class="desc">Use the Explode slider in 3D to see how the pieces go together. Light only with LEDs.</p>
   <footer>
     © 2026 sonarkon ·
@@ -293,27 +300,41 @@ function fitTab(L, i0, i1, w) {
   const k = i0 + i1 > 0.85 * L ? 0.85 * L / (i0 + i1) : 1;
   return [i0 * k, i1 * k, w * k];
 }
+// base tabs: wide enough for a fastener hole when the points are clipped together
+const baseTabW = p => p.type === 'advent' && p.conn === 'clip' ? Math.max(p.tab, p.clipD * 3 + 2) : p.tab;
+// where along a base edge of length L the fastener holes go (two on long edges, else one);
+// decided with the triangular points' larger inset, so both tabs of every edge match
+function clipSpots(L, p) {
+  const inset = baseTabW(p) / Math.tan(Math.PI / 6) + 0.5, two = [L / 4, 3 * L / 4], room = inset + p.clipD;
+  return L >= 55 && two[0] >= room ? two : [L / 2];
+}
 // one point, flat: a fan of n triangles around the tip, a side tab and base tabs
 function pointNet(n, s, a, p) {
   const alpha = 2 * Math.asin(a / 2 / s), start = Math.PI / 2 - n * alpha / 2, tw = p.tab;
   const B = []; for (let k = 0; k <= n; k++) B.push([s * Math.cos(start + k * alpha), s * Math.sin(start + k * alpha)]);
   const A = [0, 0];
-  const tab = (P, R, inset) => {
+  const tab = (P, R, inset, width = tw) => {
     const dx = R[0] - P[0], dy = R[1] - P[1], L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L, nx = uy, ny = -ux;
-    const [i0, i1, w] = fitTab(L, inset[0], inset[1], tw);
+    const [i0, i1, w] = fitTab(L, inset[0], inset[1], width);
     return [[P[0] + ux * i0 + nx * w, P[1] + uy * i0 + ny * w], [R[0] - ux * i1 + nx * w, R[1] - uy * i1 + ny * w]];
   };
   // side tab: glued under the neighbouring triangle (apex angle alpha, base angles beta);
   // base tabs: folded inward at the core face, drawn in by the face's corner angle
-  const beta = (Math.PI - alpha) / 2, corner = Math.PI - 2 * Math.PI / n, ib = tw / Math.tan(corner / 2) + 0.5;
+  const beta = (Math.PI - alpha) / 2, corner = Math.PI - 2 * Math.PI / n, wb = baseTabW(p), ib = wb / Math.tan(corner / 2) + 0.5;
   const poly = [A], side = tab(A, B[0], [insetFor(alpha, tw), insetFor(beta, tw)]);
   poly.push(side[0], side[1], B[0]);
-  for (let k = 0; k < n; k++) { const t = tab(B[k], B[k + 1], [ib, ib]); poly.push(t[0], t[1], B[k + 1]); }
+  for (let k = 0; k < n; k++) { const t = tab(B[k], B[k + 1], [ib, ib], wb); poly.push(t[0], t[1], B[k + 1]); }
   const folds = [[A, B[0]]];
   for (let k = 1; k < n; k++) folds.push([A, B[k]]);
   for (let k = 0; k < n; k++) folds.push([B[k], B[k + 1]]);
   const decor = [];
   for (let k = 0; k < n; k++) decor.push(...patternTri(A, B[k], B[k + 1], p, 11 + k, 0, { ac: k === n - 1 }));
+  // paper fasteners: holes in the base tabs, symmetric about the edge's middle and half the tab
+  // width from the fold – so they meet the holes of the neighbour's tab, folded back to back
+  if (p.conn === 'clip') for (let k = 0; k < n; k++) {
+    const P0 = B[k], P1 = B[k + 1], L = Math.hypot(P1[0] - P0[0], P1[1] - P0[1]), ux = (P1[0] - P0[0]) / L, uy = (P1[1] - P0[1]) / L;
+    for (const t of clipSpots(L, p)) decor.push(`<circle cx="${f(P0[0] + ux * t + uy * wb / 2)}" cy="${f(P0[1] + uy * t - ux * wb / 2)}" r="${f(p.clipD / 2)}"/>`);
+  }
   const tris = []; for (let k = 0; k < n; k++) tris.push([A, B[k], B[k + 1]]);
   return { poly, folds, decor, tris };
 }
@@ -628,10 +649,10 @@ function pieces3d(p) {
   };
   // a tab on the edge a→b, folded towards the point `to` (in the plane through the edge and that point)
   const tw = p.tab;
-  const tab3 = (a, b, to, i0, i1) => {
+  const tab3 = (a, b, to, i0, i1, width = tw) => {
     const e = sub(b, a), L = Math.hypot(...e), u = e.map(v => v / L);
     const w = sub(to, a), along = dot(w, u), dv = norm(w.map((v, i) => v - u[i] * along));
-    const [j0, j1, wd] = fitTab(L, i0, i1, tw);
+    const [j0, j1, wd] = fitTab(L, i0, i1, width);
     const A = a.map((v, i) => v + u[i] * j0), B = b.map((v, i) => v - u[i] * j1);
     return [A, B, B.map((v, i) => v + dv[i] * wd), A.map((v, i) => v + dv[i] * wd)];
   };
@@ -663,12 +684,12 @@ function pieces3d(p) {
       // base tabs fold inward into the plane halfway between this face and its neighbour (glued back to back
       // with the neighbour's tab); the side tab goes inside the point, under its neighbouring triangle
       const tabs = [tab3(fc.tip, fc.pts[0], fc.pts[np - 1], insetFor(ang3(fc.tip, fc.pts[0], fc.pts[np - 1]), tw), insetFor(ang3(fc.pts[0], fc.tip, fc.pts[np - 1]), tw))];
-      const ib = tw / Math.tan((Math.PI - 2 * Math.PI / np) / 2) + 0.5;
+      const wb = baseTabW(p), ib = wb / Math.tan((Math.PI - 2 * Math.PI / np) / 2) + 0.5;
       for (let j = 0; j < np; j++) {
         const a = fc.pts[j], b = fc.pts[(j + 1) % np];
         const g = S.F.find(o => o !== fc && o.pts.some(q => key(q) === key(a)) && o.pts.some(q => key(q) === key(b)));
         const mid = a.map((v, i) => (v + b[i]) / 2), inward = norm(fc.n.map((v, i) => -(v + (g ? g.n[i] : v)) - fc.n[i] * 0.08));
-        tabs.push(tab3(a, b, mid.map((v, i) => v + inward[i] * 10), ib, ib));
+        tabs.push(tab3(a, b, mid.map((v, i) => v + inward[i] * 10), ib, ib, wb));
       }
       push(tris3, nets[fc.kind], fc.n.map(v => v * S.T * 0.55), fc.kind === 'sq' ? i % 3 : 3, tabs);
     });
@@ -755,6 +776,7 @@ function params() {
     type: document.querySelector('input[name=type]:checked').value,
     wN: Math.round(Math.min(16, Math.max(4, v('wN')))), wD: Math.max(40, v('wD')), wIn: Math.min(80, Math.max(10, v('wIn'))), wH: Math.max(1, v('wH')),
     wHang: v('wHang'), wHole: v('wHole'), edge: Math.max(5, v('edge')), len: Math.max(5, v('len')), spare: $('spare').checked,
+    conn: $('conn').value, clipD: Math.max(1, v('clipD')),
     pat: $('pat').value, pSize: Math.max(0.5, v('pSize')), pGap: Math.max(1, v('pGap')), pMargin: Math.max(0.3, v('pMargin')), pSides: $('pSides').value,
     mat: $('mat').value, col: $('col').value, light: $('lightBtn').getAttribute('aria-pressed') === 'true', tab: Math.max(2, v('tab')), fold: $('fold').value, bedW: v('bedW'), bedH: v('bedH'),
   };
@@ -765,7 +787,7 @@ function advice(p, D) {
   if (D > m.maxD) notes.push(['bad', `Ø ${Math.round(D)} mm is large for ${m.name} (up to about ${m.maxD} mm) – it may sag. Use thicker card or make the star smaller.`]);
   if (p.pat !== 'none' && p.pMargin < minBridge) notes.push(['warn', `Solid border ${p.pMargin} mm is thin for this paper – keep at least ${f(minBridge)} mm or it may tear along the folds.`]);
   if (['dots', 'grad', 'stars'].includes(p.pat) && p.pGap - p.pSize < minBridge) notes.push(['warn', `Bridges between the cut-outs are ${f(p.pGap - p.pSize)} mm – keep at least ${f(minBridge)} mm (more spacing or smaller cut-outs).`]);
-  if (p.pat !== 'none' && p.pMargin < tabBorder(p)) notes.push(['warn', `Solid border ${p.pMargin} mm is narrower than the tabs (${p.tab} mm): where a tab is glued under a face, its border is kept at ${f(tabBorder(p))} mm automatically.`]);
+  if (p.pat !== 'none' && p.pMargin < tabBorder(p)) notes.push(['note', `ⓘ Solid border ${p.pMargin} mm is narrower than the tabs (${p.tab} mm): where a tab is glued under a face, the border there is kept at ${f(tabBorder(p))} mm automatically.`]);
   if (p.tab < minTab) notes.push(['warn', `Tabs ${p.tab} mm are narrow for this size – about ${Math.round(minTab)} mm glue better.`]);
   return { m, minBridge, minTab, notes };
 }
@@ -775,6 +797,8 @@ function render() {
   document.querySelectorAll('[data-type]').forEach(el => { el.hidden = el.dataset.type !== p.type; });
   $('sizeRow').hidden = $('gapRow').hidden = p.pat === 'window' || p.pat === 'none';
   $('marginRow').hidden = p.pat === 'none';
+  $('clipRow').hidden = p.conn !== 'clip';
+  document.querySelectorAll('[data-conn]').forEach(el => { el.hidden = p.type !== 'advent' || el.dataset.conn !== p.conn; });
   $('marginRow').classList.toggle('narrow', p.pat !== 'none' && p.pMargin < tabBorder(p));
   $('marginRow').title = p.pMargin < tabBorder(p) ? `Narrower than the tabs – kept at ${f(tabBorder(p))} mm where a tab is glued` : '';
   $('marginLbl').textContent = p.pat === 'window' ? 'Window frame (mm)' : 'Solid border (mm)';
@@ -796,8 +820,11 @@ function render() {
     if (p.pat !== 'none') html += `<p>${cuts} cut-outs in all.</p>`;
   } else {
     const n = 17 + (p.spare ? 1 : 0), cuts = L.pieces.reduce((a, x) => a + x.net.decor.length, 0);
+    // fasteners: the core has 48 edges, the open square's 4 have no neighbour – 44 joints
+    const holes = p.conn === 'clip' ? clipSpots(p.edge, p).length : 0, nClips = 44 * holes;
     html += `<div class="row"><span>Points</span><b>25</b></div><p>${n} square points (edge ${L.S.sSq.toFixed(1)} mm) · 8 triangular points (edge ${L.S.sTri.toFixed(1)} mm).</p>`;
-    if (p.pat !== 'none') html += `<p>${cuts} cut-outs in all.</p>`;
+    if (nClips) html += `<p><b>${nClips} paper fasteners</b> (Ø ${p.clipD} mm), ${holes} per joint; base tabs ${f(baseTabW(p))} mm.</p>`;
+    if (p.pat !== 'none') html += `<p>${cuts - L.pieces.reduce((a, x) => a + x.net.tris.length * holes, 0)} cut-outs in all.</p>`;   // without the fastener holes
   }
   if (!L.sheets) { html += `<p class="bad">A piece does not fit on the sheet – make the sheet bigger or the star smaller.</p>`; $('sheet').innerHTML = ''; }
   else { html += `<p>${L.sheets.length} sheet${L.sheets.length > 1 ? 's' : ''} of ${p.bedW} × ${p.bedH} mm.</p>`; $('sheet').innerHTML = L.sheets.map(sh => sheetSvg(sh, p, false)).join(''); }

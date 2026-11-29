@@ -1,3 +1,5 @@
+![Star-O-Matic – paper stars to laser-cut, fold and glue](images/social-preview.png)
+
 # ✦ Star-O-Matic
 
 A browser tool for **paper stars to laser-cut, fold and glue** – window stars and 25-point advent stars, with cut-out patterns, a 3D preview with a light view, and a dimensioned construction drawing. Everything is metric and runs in a single HTML file – no install, no build step, nothing is uploaded.
@@ -11,13 +13,15 @@ Sister of [Kerf-O-Matic 9000](https://github.com/sonarkon/Kerf-O-Matic-9000), th
 ## Star types
 
 - **Window star** – two halves that bulge out from the centre (front and back), glued at the edges. Set the number of points (4–16), the diameter, the inner diameter (how slim the points are) and the depth. A half bulges, so its triangles need more than 360° when unfolded: it is cut in pieces of at most about 320°, split along valley folds where a seam hardly shows, and joined with a side tab. A hanger hole sits on the ridge to the top tip of both halves; the back can get a hole for a light cable.
-- **Advent star** – 25 points on a rhombicuboctahedron: 17 square and 8 triangular points, all tips on one sphere. The top square stays open for the hanger and the light. Each point is a fan of 4 or 3 triangles with a side tab and base tabs.
+- **Advent star** – 25 points on a rhombicuboctahedron: 17 square and 8 triangular points, all tips on one sphere. The top square stays open for the hanger and the light. Each point is a fan of 4 or 3 triangles with a side tab and base tabs. The points are joined base tab to base tab: **glued** back to back, or with **paper fasteners** through matching holes – no glue, so the star can be taken apart and stored flat (44 fasteners, one or two per joint).
 
 The flat pieces are exact: every edge of an unfolded piece has the length it has on the folded star.
 
+![Window star in 3D: the folded halves with sparkle cut-outs](images/star-o-matic-3d.jpg)
+
 ## Cut-out patterns
 
-Sparkles (little four-point stars and dots), dots, dots growing towards the edge, little five-point stars, or one window per face – with size, spacing and a solid border along every fold and edge. The border is kept at least the tab width (+ 0.5 mm) wherever a tab is glued under a face, so no cut-out lies over a glue area; the border field turns yellow when it is set narrower than that. The window star's pattern can go on both halves or the front only.
+Sparkles (little four-point stars and dots), dots, dots growing towards the edge, little five-point stars, or one window per face – with size, spacing and a solid border along every fold and edge. The border is kept at least the tab width (+ 0.5 mm) wherever a tab is glued under a face, so no cut-out lies over a glue area; when the border is set narrower than the tabs, its field gets a dashed outline and a note explains this. The window star's pattern can go on both halves or the front only.
 
 ## Paper
 
@@ -31,9 +35,15 @@ Paper 120 g/m², vellum, card 160 / 220 / 300 g/m² and polypropylene 0.3 / 0.5 
 - **Pieces** – the cut sheets: red cut, blue fold.
 - **Plan** – the construction drawing (A3): front view with Ø and side view with the depth (advent star: top view), both to scale with a scale bar, an exploded view, every different piece with its edge lengths and how many, the title block and the assembly steps.
 
+![Advent star exploded: 25 points with their base tabs, joined with paper fasteners](images/star-o-matic-explode.jpg)
+
+![Plan view: the construction drawing with views, pieces and assembly](images/star-o-matic-plan.jpg)
+
 ## Sheets and fitting
 
 The pieces are nested on sheets of the set size: each one is tried in several rotations and placed at the first free spot from the top left, so fan-shaped pieces interlock. **Fit to paper** finds the largest star whose pieces fit on the number of sheets you have – or shrinks a star that is too big.
+
+![The pieces nested on the sheet: red cut, blue fold](images/star-o-matic-pieces.jpg)
 
 ## Export
 
