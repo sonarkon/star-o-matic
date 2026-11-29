@@ -166,6 +166,38 @@ def advent_star(lines, glow, cx, cy, size, rot=(0.42, -0.3), seed=5):
                 dg.polygon(sparkle(x, y, r * 1.1), fill=GLOW + (int(255 * shade),))
 
 
+def title(d, x, y, f):
+    for part, col in (('Star-', CREAM), ('O', GOLD), ('-Matic', CREAM)):
+        d.text((x, y), part, font=f, fill=col)
+        x += d.textlength(part, font=f)
+
+
+def card_text(img, W, H):
+    """the profile card's text, laid out like the Kerf-O-Matic card (u = H / 400)"""
+    d = ImageDraw.Draw(img)
+    u = H / 400
+    x = 46 * u * S
+    fo, ft, fd, fg = font(round(11.5 * u), 1), font(round(66 * u), 1), font(round(17 * u), 0), font(round(11.5 * u), 1)
+    desc = ['Window stars and 25-point advent stars', 'to cut, fold and glue – in your browser.']
+    tags = ['Cut-out patterns', '3D & light view', 'Construction plans']
+    lh = 17 * u * 1.38 * S
+    hgt = 11.5 * u * S + 14 * u * S + 66 * u * S + 18 * u * S + lh * len(desc) + 22 * u * S + (11.5 + 10) * u * S
+    y = (H * S - hgt) / 2
+    spaced(d, (x, y), 'LASER-CUT PAPER STARS', fo, GOLD, 11.5 * u * 0.22)
+    y += 11.5 * u * S + 14 * u * S
+    title(d, x, y - 8 * u * S, ft)
+    y += 66 * u * S + 18 * u * S
+    for line in desc:
+        d.text((x, y), line, font=fd, fill=SUB); y += lh
+    y += 22 * u * S - (lh - 17 * u * S)
+    ph = (11.5 + 10) * u * S
+    for t in tags:
+        tw = d.textlength(t, font=fg); pad = 11 * u * S
+        d.rounded_rectangle([x, y, x + tw + 2 * pad, y + ph], radius=ph / 2, fill=(19, 25, 52), outline=(70, 78, 112), width=max(1, int(u * S * 0.6)))
+        d.text((x + pad, y + ph / 2), t, font=fg, fill=CREAM, anchor='lm')
+        x += tw + 2 * pad + 8 * u * S
+
+
 def compose(W, H, layout):
     W2, H2 = W * S, H * S
     img = Image.new('RGB', (W2, H2), BG)
@@ -211,9 +243,12 @@ def compose(W, H, layout):
     img = Image.composite(Image.new('RGB', (W2, H2), (255, 236, 190)), img, a)
     # text
     d = ImageDraw.Draw(img)
+    if layout.get('card'):
+        card_text(img, W, H)
+        return img.resize((W, H), Image.LANCZOS)
     L = layout['text']
     spaced(d, (L['x'] * S, L['eyebrow'] * S), 'LASER-CUT PAPER STARS', font(L['eb'], 1), GOLD, L['eb'] * 0.2)
-    d.text((L['x'] * S, L['title'] * S), 'Star-O-Matic', font=font(L['ts'], 1), fill=CREAM)
+    title(d, L['x'] * S, L['title'] * S, font(L['ts'], 1))
     for i, line in enumerate(L['sub']):
         d.text((L['x'] * S, (L['subY'] + i * L['ss'] * 1.3) * S), line, font=font(L['ss'], 0), fill=SUB)
     if L.get('pills'):
@@ -240,5 +275,8 @@ banner = compose(2560, 640, {
     'text': {'x': 128, 'eyebrow': 186, 'eb': 26, 'title': 232, 'ts': 118, 'subY': 405, 'ss': 38,
              'sub': ['Paper stars to laser-cut, fold and glue – in your browser.']}})
 banner.save(f'{OUT}/readme-banner.png', optimize=True)
-social.resize((800, 400), Image.LANCZOS).save(f'{OUT}/card.jpg', quality=90, optimize=True)
+card = compose(1600, 800, {
+    'card': True, 'halo': (1300, 400, 430), 'window': (1300, 385, 372), 'advent': (1520, 610, 190),
+    'fade': (520, 1000), 'field': (480, 1600, 210)})
+card.convert('RGB').save(f'{OUT}/card.jpg', quality=90, optimize=True)
 print('ok')

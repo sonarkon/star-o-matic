@@ -8,7 +8,7 @@ A browser tool for **paper stars to laser-cut, fold and glue** – window stars 
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/S7Z228X1UL)
 
-Sister of [Kerf-O-Matic 9000](https://github.com/sonarkon/Kerf-O-Matic-9000), the generator for laser-cut living hinges and lampshades.
+Sister of [Kerf-O-Matic](https://github.com/sonarkon/Kerf-O-Matic), the generator for laser-cut living hinges and lampshades.
 
 ## Star types
 
@@ -66,7 +66,7 @@ Fold lines are either a score layer (engrave at low power) or perforated (2 mm c
 
 ## Credits
 
-Made by sonarkon, as a sister of [Kerf-O-Matic 9000](https://github.com/sonarkon/Kerf-O-Matic-9000). 3D preview with [three.js](https://threejs.org), PDF export with [jsPDF](https://github.com/parallax/jsPDF) and [svg2pdf.js](https://github.com/yWorks/svg2pdf.js) – loaded from a CDN on first use.
+Made by sonarkon, as a sister of [Kerf-O-Matic](https://github.com/sonarkon/Kerf-O-Matic). 3D preview with [three.js](https://threejs.org), PDF export with [jsPDF](https://github.com/parallax/jsPDF) and [svg2pdf.js](https://github.com/yWorks/svg2pdf.js) – loaded from a CDN on first use.
 
 ## Support
 
