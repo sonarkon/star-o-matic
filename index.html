@@ -142,19 +142,27 @@
     <label class="slide">Ø (mm)<input type="range" min="100" max="900" step="10" data-for="wD"><input type="number" id="wD" value="350" min="60" step="10"></label>
     <label class="slide">Inner Ø (%)<input type="range" min="10" max="80" step="1" data-for="wIn"><input type="number" id="wIn" value="32" min="10" max="80" step="1"></label>
     <label class="slide">Depth (mm)<input type="range" min="5" max="150" step="1" data-for="wH"><input type="number" id="wH" value="35" min="2" step="1"></label>
+    <label class="slide" title="With an odd number of points two long ones meet at one place">Every other point shorter (%)<input type="range" min="0" max="60" step="1" data-for="wAlt"><input type="number" id="wAlt" value="0" min="0" max="80" step="1"></label>
     <p class="desc">Front and back bulge out from the centre and are glued at the edges. Inner Ø sets how slim the points are, depth how far each half stands out.</p>
   </details>
   <details open data-type="advent">
     <summary>Star</summary>
+    <label>Points<select id="base">
+      <option value="cubo">13 – cuboctahedron</option>
+      <option value="rhombi" selected>25 – rhombicuboctahedron</option>
+      <option value="icosi">31 – icosidodecahedron</option>
+      <option value="rhombicosi">61 – rhombicosidodecahedron</option>
+    </select></label>
     <label class="slide">Base edge (mm)<input type="range" min="15" max="120" step="1" data-for="edge"><input type="number" id="edge" value="40" min="10" step="1"></label>
     <label class="slide">Point length<input type="range" min="20" max="300" step="5" data-for="len"><input type="number" id="len" value="100" min="10" step="5"></label>
-    <label class="check"><input type="checkbox" id="spare"> One spare square point</label>
+    <label class="slide">Smaller points shorter (%)<input type="range" min="0" max="70" step="1" data-for="aAlt"><input type="number" id="aAlt" value="0" min="0" max="90" step="1"></label>
+    <label class="check"><input type="checkbox" id="spare"> One spare point (largest kind)</label>
     <label>Points joined with<select id="conn">
       <option value="glue">Glue – base tabs back to back</option>
       <option value="clip">Paper fasteners – holes in the base tabs</option>
     </select></label>
     <label id="clipRow">Fastener hole Ø (mm)<input type="number" id="clipD" value="3" min="1" step="0.5"></label>
-    <p class="desc">25 points on a rhombicuboctahedron – 17 square, 8 triangular; the top square stays open for the hanger and the light.</p>
+    <p class="desc" id="adventDesc"></p>
   </details>
   <details open>
     <summary>Pattern</summary>
@@ -249,7 +257,6 @@
 const VERSION = '2026.11.29';
 const $ = id => document.getElementById(id);
 const f = v => +v.toFixed(3);
-const Q = 1 + Math.SQRT2;
 const sub = (a, b) => a.map((v, i) => v - b[i]);
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -270,34 +277,89 @@ const PAPERS = {
 for (const [k, m] of Object.entries(PAPERS)) $('mat').insertAdjacentHTML('beforeend', `<option value="${k}">${m.name}</option>`);
 $('mat').value = 'c220';
 
-// ---------------------------------------------------------------- advent star (rhombicuboctahedron with 25 points)
-function faces() {
-  const out = [];
-  const add = pts => {
-    const c = pts.reduce((a, p) => a.map((v, i) => v + p[i] / pts.length), [0, 0, 0]);
-    const n = norm(c), u = norm(sub(pts[0], c)), w = cross(n, u);
-    pts.sort((p, q) => Math.atan2(dot(sub(p, c), w), dot(sub(p, c), u)) - Math.atan2(dot(sub(q, c), w), dot(sub(q, c), u)));
-    out.push({ pts, c, n, kind: pts.length === 4 ? 'sq' : 'tri' });
-  };
-  for (let k = 0; k < 3; k++) for (const s of [1, -1]) {
-    const pts = [];
-    for (const a of [1, -1]) for (const b of [1, -1]) { const p = [0, 0, 0]; p[k] = s * Q; p[(k + 1) % 3] = a; p[(k + 2) % 3] = b; pts.push(p); }
-    add(pts);
-  }
-  for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) for (const si of [1, -1]) for (const sj of [1, -1]) {
-    const k = 3 - i - j, pts = [];
-    for (const [ci, cj] of [[si * Q, sj], [si, sj * Q]]) for (const ck of [1, -1]) { const p = [0, 0, 0]; p[i] = ci; p[j] = cj; p[k] = ck; pts.push(p); }
-    add(pts);
-  }
-  for (const sx of [1, -1]) for (const sy of [1, -1]) for (const sz of [1, -1]) add([[sx * Q, sy, sz], [sx, sy * Q, sz], [sx, sy, sz * Q]]);
+// ---------------------------------------------------------------- advent star on a base polyhedron
+// The base is given by its corners only; its faces are found as the planes through three
+// corners with all other corners on one side. A face of the largest kind is turned to the top –
+// it stays open for the hanger and the light – and every face gets a pyramid point.
+const PHI = (1 + Math.sqrt(5)) / 2;
+const BASES = {
+  cubo:       { name: 'Cuboctahedron',          verts: () => perms([[1, 1, 0]], true) },
+  rhombi:     { name: 'Rhombicuboctahedron',    verts: () => perms([[1, 1, 1 + Math.SQRT2]], true) },
+  icosi:      { name: 'Icosidodecahedron',      verts: () => cyclic([[0, 0, PHI], [0.5, PHI / 2, PHI * PHI / 2]]) },
+  rhombicosi: { name: 'Rhombicosidodecahedron', verts: () => cyclic([[1, 1, PHI ** 3], [PHI * PHI, PHI, 2 * PHI], [2 + PHI, 0, PHI * PHI]]) },
+};
+const POLY_NAME = { 3: 'Triangular', 4: 'Square', 5: 'Pentagonal' };
+const aAn = w => (/^[aeiou]/i.test(w) ? 'an ' : 'a ') + w;
+function signs(v) {
+  let out = [[]];
+  for (const x of v) out = out.flatMap(o => x ? [[...o, x], [...o, -x]] : [[...o, 0]]);
   return out;
 }
-// all tips on one sphere; the square face on top stays open
+function uniq(list) { const m = new Map(); for (const v of list) m.set(v.map(x => x.toFixed(6)).join(','), v); return [...m.values()]; }
+function perms(seeds) {              // all orderings and signs
+  const out = [];
+  for (const [a, b, c] of seeds) for (const q of [[a, b, c], [a, c, b], [b, a, c], [b, c, a], [c, a, b], [c, b, a]]) out.push(...signs(q));
+  return uniq(out);
+}
+function cyclic(seeds) {             // cyclic orderings and signs
+  const out = [];
+  for (const [a, b, c] of seeds) for (const q of [[a, b, c], [b, c, a], [c, a, b]]) out.push(...signs(q));
+  return uniq(out);
+}
+const baseCache = new Map();
+function polyBase(key) {
+  if (baseCache.has(key)) return baseCache.get(key);
+  let V = BASES[key].verts();
+  // faces: planes through three corners with all corners on one side
+  const faces = new Map(), eps = 1e-6;
+  for (let i = 0; i < V.length; i++) for (let j = i + 1; j < V.length; j++) for (let k = j + 1; k < V.length; k++) {
+    let n = cross(sub(V[j], V[i]), sub(V[k], V[i]));
+    const l = Math.hypot(...n); if (l < eps) continue;
+    n = n.map(x => x / l); let d = dot(n, V[i]);
+    if (d < 0) { n = n.map(x => -x); d = -d; }
+    if (V.some(v => dot(n, v) > d + eps)) continue;
+    const on = V.map((v, m) => Math.abs(dot(n, v) - d) < eps ? m : -1).filter(m => m >= 0);
+    faces.set(on.join(','), on);
+  }
+  let F = [...faces.values()].map(idx => idx.map(m => V[m]));
+  // the open face (largest kind) to the top: rotate its normal onto +y
+  const cen = pts => pts.reduce((a, q) => a.map((x, i) => x + q[i] / pts.length), [0, 0, 0]);
+  const maxSides = Math.max(...F.map(f => f.length));
+  const top = F.filter(f => f.length === maxSides).sort((u, w) => norm(cen(w))[1] - norm(cen(u))[1])[0];
+  const nt = norm(cen(top)), axis = cross(nt, [0, 1, 0]), sa = Math.hypot(...axis), ca = nt[1];
+  const rot = q => {
+    if (sa < 1e-9) return q;
+    const u = axis.map(x => x / sa), uq = dot(u, q), uxq = cross(u, q);
+    return q.map((x, i) => x * ca + uxq[i] * sa + u[i] * uq * (1 - ca));
+  };
+  F = F.map(f => f.map(rot));
+  // unit edge length
+  const e0 = Math.min(...F.flatMap(f => f.map((q, i) => Math.hypot(...sub(q, f[(i + 1) % f.length])))));
+  const out = F.map(f => {
+    const pts = f.map(q => q.map(x => x / e0)), c = cen(pts), n = norm(c);
+    const u = norm(sub(pts[0], c)), w = cross(n, u);
+    pts.sort((p, q) => Math.atan2(dot(sub(p, c), w), dot(sub(p, c), u)) - Math.atan2(dot(sub(q, c), w), dot(sub(q, c), u)));
+    return { pts, c, n, sides: pts.length };
+  });
+  const open = out.indexOf(out.filter(f => f.sides === maxSides).sort((u, w) => w.n[1] - u.n[1])[0]);
+  const res = { faces: out, open, main: maxSides, edges: out.reduce((a, f) => a + f.sides, 0) / 2 };
+  baseCache.set(key, res);
+  return res;
+}
+// The star: the main kind's tips on one sphere, the other kinds shortened by the alternation
 function adventStar(p) {
-  const s = p.edge / 2, F = faces().map(fc => ({ ...fc, pts: fc.pts.map(q => q.map(v => v * s)), c: fc.c.map(v => v * s) }));
-  const dSq = p.edge * Q / 2, dTri = Math.hypot(...F.find(x => x.kind === 'tri').c), T = dSq + p.len;
-  for (const fc of F) { fc.tip = fc.n.map(v => v * T); fc.open = fc.kind === 'sq' && fc.n[1] > 0.99; }
-  return { F, T, sSq: Math.hypot(T - dSq, p.edge / Math.SQRT2), sTri: Math.hypot(T - dTri, p.edge / Math.sqrt(3)) };
+  const B = polyBase(p.base), k = p.edge;
+  const F = B.faces.map((fc, i) => ({ pts: fc.pts.map(q => q.map(v => v * k)), c: fc.c.map(v => v * k), n: fc.n, sides: fc.sides, kind: 'p' + fc.sides, open: i === B.open }));
+  const dist = {}; for (const fc of F) dist[fc.sides] = Math.hypot(...fc.c);
+  const T = dist[B.main] + p.len;
+  const tipR = n => n === B.main ? T : dist[n] + (T - dist[n]) * (1 - p.aAlt / 100);
+  for (const fc of F) fc.tip = fc.n.map(v => v * tipR(fc.sides));
+  const kinds = Object.keys(dist).map(Number).sort((u, w) => w - u).map(n => ({
+    sides: n, kind: 'p' + n, name: POLY_NAME[n] || `${n}-sided`,
+    count: F.filter(fc => fc.sides === n && !fc.open).length,
+    slant: Math.hypot(tipR(n) - dist[n], k / (2 * Math.sin(Math.PI / n))),
+  }));
+  return { F, T, kinds, main: B.main, edges: B.edges, openSides: B.main, points: F.length - 1, base: BASES[p.base].name };
 }
 // A tab glued onto a face must stay inside it: at a corner with angle `ang` (between the
 // tab's edge and the face's other edge) its end is drawn in by width / tan(ang). Where an
@@ -356,7 +418,9 @@ function wVerts(p) {
   const N = p.wN, R = p.wD / 2, r = R * p.wIn / 100, V = [], k = hangVertex(p);
   // turned so that vertex k (the hanger's) is at the top
   const rot = Math.PI / 2 - (Math.PI / 2 + Math.PI / N + k * Math.PI / N);
-  for (let j = 0; j < 2 * N; j++) { const th = Math.PI / 2 + Math.PI / N + j * Math.PI / N + rot; V.push([(j % 2 ? R : r) * Math.cos(th), (j % 2 ? R : r) * Math.sin(th)]); }
+  // every other point shorter: the tips alternate between R and R2, the top tip (vertex 2N − 1) is a long one
+  const R2 = Math.max(r * 1.15, R * (1 - p.wAlt / 100)), tipR = j => ((2 * N - 1 - j) / 2) % 2 === 0 ? R : R2;
+  for (let j = 0; j < 2 * N; j++) { const th = Math.PI / 2 + Math.PI / N + j * Math.PI / N + rot, rad = j % 2 ? tipR(j) : r; V.push([rad * Math.cos(th), rad * Math.sin(th)]); }
   return V;   // starts at an inner corner (odd vertices are the tips)
 }
 // The vertex the star hangs from: the last tip, or – hung between two points – an inner corner that
@@ -507,8 +571,7 @@ function starPieces(p) {
     }
   } else {
     S = adventStar(p);
-    add('sq', pointNet(4, S.sSq, p.edge, p), 17 + (p.spare ? 1 : 0), i => `Square point ${i + 1}`);
-    add('tri', pointNet(3, S.sTri, p.edge, p), 8, i => `Triangular point ${i + 1}`);
+    for (const kd of S.kinds) add(kd.kind, pointNet(kd.sides, kd.slant, p.edge, p), kd.count + (p.spare && kd.sides === S.main ? 1 : 0), i => `${kd.name} point ${i + 1}`);
   }
   return { S, pieces };
 }
@@ -545,7 +608,8 @@ function rasterize(poly, ang, cell) {
 }
 function nest(pieces, bedW, bedH, quick = false) {
   const cell = Math.max(1.2, Math.min(bedW, bedH) / (quick ? 160 : 200)), Gw = Math.floor(bedW / cell), Gh = Math.floor(bedH / cell);
-  const steps = quick ? (pieces.length <= 8 ? 12 : 8) : (pieces.length <= 8 ? 24 : 16), cache = new Map();
+  // many small pieces: fewer rotations (they gain little there, and keep it quick)
+  const many = pieces.length > 30, steps = quick ? (pieces.length <= 8 ? 12 : 8) : (pieces.length <= 8 ? 24 : many ? 8 : 16), cache = new Map();
   const rastersOf = net => {
     if (!cache.has(net)) { const list = []; for (let k = 0; k < steps; k++) { const r = rasterize(net.poly, k * 2 * Math.PI / steps, cell); if (r.W <= Gw && r.H <= Gh) list.push(r); } cache.set(net, list); }
     return cache.get(net);
@@ -601,7 +665,7 @@ function nest(pieces, bedW, bedH, quick = false) {
   const box = pc => { const [x0, x1] = [pc.bb.w, pc.bb.h]; return { w: x0, h: x1 }; };
   const orders = [(u, v) => v.area - u.area, (u, v) => box(v).h - box(u).h, (u, v) => Math.max(box(v).w, box(v).h) - Math.max(box(u).w, box(u).h)];
   let best = null;
-  for (const cmp of quick ? orders.slice(0, 1) : orders) for (const byBottom of quick ? [false] : [false, true]) {
+  for (const cmp of quick ? orders.slice(0, 1) : many ? orders.slice(0, 2) : orders) for (const byBottom of quick ? [false] : [false, true]) {
     const sh = pass([...pieces].sort(cmp), byBottom);
     if (!sh) return null;
     const score = sh.length * 1e6 + sh.at(-1).bottom * cell;
@@ -741,7 +805,8 @@ function pieces3d(p) {
       }
     });
   } else {
-    const S = adventStar(p), nets = { sq: pointNet(4, S.sSq, p.edge, p), tri: pointNet(3, S.sTri, p.edge, p) };
+    const S = adventStar(p), nets = {};
+    for (const kd of S.kinds) nets[kd.kind] = pointNet(kd.sides, kd.slant, p.edge, p);
     S.F.forEach((fc, i) => {
       if (fc.open) return;
       const tris3 = [];
@@ -757,7 +822,7 @@ function pieces3d(p) {
         const mid = a.map((v, i) => (v + b[i]) / 2), inward = norm(fc.n.map((v, i) => -(v + (g ? g.n[i] : v)) - fc.n[i] * 0.08));
         tabs.push(tab3(a, b, mid.map((v, i) => v + inward[i] * 10), ib, ib, wb));
       }
-      push(tris3, nets[fc.kind], fc.n.map(v => v * S.T * 0.55), fc.kind === 'sq' ? i % 3 : 3, tabs);
+      push(tris3, nets[fc.kind], fc.n.map(v => v * S.T * 0.55), fc.sides === S.main ? i % 3 : 3 + (5 - fc.sides), tabs);
     });
   }
   return list;
@@ -792,7 +857,7 @@ function holeTexture(net, box, p) {
 }
 function update3d() {
   if (!three) return;
-  const p = params(), key = JSON.stringify([p.type, p.wN, p.wD, p.wIn, p.wH, p.wHang, p.wHole, p.wHangAt, p.wHangDist, p.edge, p.len, p.pat, p.pSize, p.pGap, p.pMargin, p.pSides, p.tab, p.fold]);
+  const p = params(), key = JSON.stringify([p.type, p.wN, p.wD, p.wIn, p.wH, p.wAlt, p.base, p.aAlt, p.wHang, p.wHole, p.wHangAt, p.wHangDist, p.edge, p.len, p.pat, p.pSize, p.pGap, p.pMargin, p.pSides, p.tab, p.fold]);
   if (key !== three.key) {
     three.key = key;
     for (const m of [...three.group.children]) { three.group.remove(m); m.geometry.dispose(); m.material.dispose(); m.userData.inner.material.dispose(); m.userData.tabs.geometry.dispose(); m.userData.tabs.material.dispose(); }
@@ -850,6 +915,7 @@ function params() {
   return {
     type: document.querySelector('input[name=type]:checked').value,
     wN: Math.round(Math.min(16, Math.max(4, v('wN')))), wD: Math.max(40, v('wD')), wIn: Math.min(80, Math.max(10, v('wIn'))), wH: Math.max(1, v('wH')),
+    wAlt: Math.min(80, v('wAlt')), base: $('base').value, aAlt: Math.min(90, v('aAlt')),
     wHang: v('wHang'), wHole: v('wHole'), wHangAt: $('wHangAt').value, wHangDist: Math.max(1, v('wHangDist')), edge: Math.max(5, v('edge')), len: Math.max(5, v('len')), spare: $('spare').checked,
     conn: $('conn').value, clipD: Math.max(1, v('clipD')),
     pat: $('pat').value, pSize: Math.max(0.5, v('pSize')), pGap: Math.max(1, v('pGap')), pMargin: Math.max(0.3, v('pMargin')), pSides: $('pSides').value,
@@ -887,6 +953,7 @@ function render() {
   $('sizeRow').hidden = $('gapRow').hidden = p.pat === 'window' || p.pat === 'none';
   $('marginRow').hidden = p.pat === 'none';
   $('clipRow').hidden = p.conn !== 'clip';
+  if (p.type === 'advent') { const S = adventStar(p); $('adventDesc').textContent = `${S.points} points on ${aAn(S.base.toLowerCase())} – ${S.kinds.map(kd => `${kd.count} ${kd.name.toLowerCase()}`).join(', ')}; the ${POLY_NAME[S.main].toLowerCase()} face on top stays open for the hanger and the light.`; }
   document.querySelectorAll('[data-conn]').forEach(el => { el.hidden = p.type !== 'advent' || el.dataset.conn !== p.conn; });
   $('marginRow').classList.toggle('narrow', p.pat !== 'none' && p.pMargin < tabBorder(p));
   $('marginRow').title = p.pMargin < tabBorder(p) ? `Narrower than the tabs – kept at ${f(tabBorder(p))} mm where a tab is glued` : '';
@@ -910,10 +977,10 @@ function render() {
       `<p>Front and back in ${m} piece${m > 1 ? 's' : ''} each, ${2 * m} pieces in all; the front has the edge tabs${p.wHole ? `, the back a Ø ${p.wHole} mm cable hole` : ''}.</p>`;
     if (p.pat !== 'none') html += `<p>${cuts} cut-outs in all.</p>`;
   } else {
-    const n = 17 + (p.spare ? 1 : 0), cuts = L.pieces.reduce((a, x) => a + x.net.decor.length, 0);
-    // fasteners: the core has 48 edges, the open square's 4 have no neighbour – 44 joints
-    const holes = p.conn === 'clip' ? clipSpots(p.edge, p).length : 0, nClips = 44 * holes;
-    html += `<div class="row"><span>Points</span><b>25</b></div><p>${n} square points (edge ${L.S.sSq.toFixed(1)} mm) · 8 triangular points (edge ${L.S.sTri.toFixed(1)} mm).</p>`;
+    const S = L.S, cuts = L.pieces.reduce((a, x) => a + x.net.decor.length, 0);
+    // fasteners: one or two per edge of the base, the open face's edges have no neighbour
+    const holes = p.conn === 'clip' ? clipSpots(p.edge, p).length : 0, nClips = (S.edges - S.openSides) * holes;
+    html += `<div class="row"><span>Points</span><b>${S.points}</b></div><p>${S.kinds.map(kd => `${kd.count + (p.spare && kd.sides === S.main ? 1 : 0)} ${kd.name.toLowerCase()} points (edge ${kd.slant.toFixed(1)} mm)`).join(' · ')} on ${aAn(S.base.toLowerCase())}.</p>`;
     if (nClips) html += `<p><b>${nClips} paper fasteners</b> (Ø ${p.clipD} mm), ${holes} per joint; base tabs ${f(baseTabW(p))} mm.</p>`;
     if (p.pat !== 'none') html += `<p>${cuts - L.pieces.reduce((a, x) => a + x.net.tris.length * holes, 0)} cut-outs in all.</p>`;   // without the fastener holes
   }
@@ -1159,7 +1226,7 @@ function drawingSvg(p, url) {
   const psc = fit(1, 1, 1 / Math.min(...kinds.map(k => Math.min((cellW - 8) / k.bb.w, (cellH - 6) / k.bb.h))), 1).sc;
   const pl = fit(1, 1, 1 / psc, 1);
   label(P4, `PIECES  ${pl.label}`);
-  const names = { front: 'Front', back: 'Back', sq: 'Square point', tri: 'Triangular point' };
+  const names = { front: 'Front', back: 'Back', p3: 'Triangular point', p4: 'Square point', p5: 'Pentagonal point' };
   kinds.forEach((k, i) => {
     const ox = P4.x + 5 + i * cellW + (cellW - k.bb.w * pl.sc) / 2, oy = P4.y + 14, tx = x => ox + (x - k.bb.x0) * pl.sc, ty = y => oy + (y - k.bb.y0) * pl.sc;
     const pts = k.net.poly.map(q => `${f(tx(q[0]))},${f(ty(q[1]))}`).join(' ');
@@ -1182,7 +1249,7 @@ function drawingSvg(p, url) {
   const P5 = panels.title, m = PAPERS[p.mat];
   const rows = p.type === 'window'
     ? [['Type', 'Window star'], ['Ø tip to tip', `${num(D)} mm`], ['Points', p.wN], ['Depth', `${num(depth)} mm`], ['Inner Ø', `${num(D * p.wIn / 100)} mm`]]
-    : [['Type', 'Advent star'], ['Ø tip to tip', `${num(D)} mm`], ['Points', '25 (17 square, 8 triangular)'], ['Base edge', `${p.edge} mm`]];
+    : [['Type', 'Advent star'], ['Ø tip to tip', `${num(D)} mm`], ['Points', `${L.S.points} (${L.S.kinds.map(kd => `${kd.count} ${kd.name.toLowerCase()}`).join(', ')})`], ['Base', L.S.base], ['Base edge', `${p.edge} mm`]];
   rows.push(['Paper', `${m.name}, ~${m.t} mm`], ['Pieces', `${L.pieces.length} on ${L.sheets ? L.sheets.length : '?'} sheet(s) ${p.bedW} × ${p.bedH} mm`], ['Cut-outs', p.pat === 'none' ? 'none' : $('pat').selectedOptions[0].textContent]);
   out.push(`<text x="${P5.x + 5}" y="${P5.y + 10}" font-size="6" font-weight="bold">${p.type === 'window' ? 'Window star' : 'Advent star'}</text>`);
   rows.forEach(([kk, v], i) => out.push(`<text x="${P5.x + 5}" y="${f(P5.y + 18 + i * 4.6)}" font-size="3"><tspan font-weight="bold">${kk}:</tspan> ${v}</text>`));
