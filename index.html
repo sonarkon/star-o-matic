@@ -462,11 +462,14 @@ function wAngles(p) {
   const ang = V.map((v, k) => { const w = V[(k + 1) % n]; return Math.acos(Math.min(1, (v[0] * w[0] + v[1] * w[1] + H * H) / (d[k] * d[(k + 1) % n]))); });
   return { V, d, ang, n, total: ang.reduce((x, y) => x + y, 0) };
 }
+// whole points per piece, as evenly as possible; as many pieces as it takes for each to stay
+// within W_MAX (counting the angles, not just the points – a deep star has wide points)
 function wGroups(p) {
-  const { n, total } = wAngles(p), N = n / 2, m = Math.min(N, Math.max(1, Math.ceil(total / W_MAX))), groups = [];
-  let k = 0;
-  for (let g = 0; g < m; g++) { const pts = Math.round(N * (g + 1) / m) - Math.round(N * g / m); groups.push([k, k + 2 * pts]); k += 2 * pts; }
-  return groups;
+  const { n, ang, total } = wAngles(p), N = n / 2;
+  const split = m => { const groups = []; let k = 0; for (let g = 0; g < m; g++) { const pts = Math.round(N * (g + 1) / m) - Math.round(N * g / m); groups.push([k, k + 2 * pts]); k += 2 * pts; } return groups; };
+  const span = ([a, b]) => ang.slice(a, b).reduce((x, y) => x + y, 0);
+  for (let m = Math.max(1, Math.ceil(total / W_MAX)); m < N; m++) { const gs = split(m); if (gs.every(g => span(g) <= W_MAX)) return gs; }
+  return split(N);
 }
 function windowNets(p, back) {
   const { V, d, ang, n } = wAngles(p), tw = p.tab, C = [0, 0], rh = back && p.wHole > 0 ? p.wHole / 2 : 0;
@@ -956,10 +959,40 @@ function applyLook(p, light) {
 }
 function applyExplode(e) { for (const m of three.group.children) { m.position.set(...m.userData.move.map(v => v * e)); m.userData.tabs.visible = e > 0.02; } }
 
+// does a flat outline cross itself? (then the piece can't be cut in one)
+function overlaps(P) {
+  // a proper crossing only, inside both edges (parallel or nearly collinear edges don't count)
+  const x = (a, b, c, d) => {
+    const r = [b[0] - a[0], b[1] - a[1]], q = [d[0] - c[0], d[1] - c[1]], den = r[0] * q[1] - r[1] * q[0];
+    if (Math.abs(den) < 1e-9 * Math.hypot(...r) * Math.hypot(...q)) return false;
+    const t = ((c[0] - a[0]) * q[1] - (c[1] - a[1]) * q[0]) / den, u = ((c[0] - a[0]) * r[1] - (c[1] - a[1]) * r[0]) / den;
+    return t > 1e-6 && t < 1 - 1e-6 && u > 1e-6 && u < 1 - 1e-6;
+  };
+  for (let i = 0; i < P.length; i++) for (let j = i + 2; j < P.length; j++) {
+    if (i === 0 && j === P.length - 1) continue;
+    if (x(P[i], P[(i + 1) % P.length], P[j], P[(j + 1) % P.length])) return true;
+  }
+  return false;
+}
+// Short points on a long base edge spread almost all round when laid flat, and the side tab
+// and the base walls run into each other: the shortest point length whose pieces stay apart.
+const minLenCache = new Map();
+function advMinLen(p) {
+  const key = [p.base, p.edge, p.aAlt, p.tab, p.conn, p.clipD].join();
+  if (minLenCache.has(key)) return minLenCache.get(key);
+  const ok = len => { const q = { ...p, len }; return adventStar(q).kinds.every(kd => !overlaps(pointNet(kd.sides, kd.slant, q.edge, q).poly)); };
+  let lo = 1, hi = Math.max(10, p.edge);
+  while (!ok(hi) && hi < 5000) hi *= 2;
+  for (let i = 0; i < 18; i++) { const mid = (lo + hi) / 2; if (ok(mid)) hi = mid; else lo = mid; }
+  const res = Math.ceil(hi);
+  minLenCache.set(key, res);
+  return res;
+}
+
 // ---------------------------------------------------------------- UI
 function params() {
   const v = id => Math.max(0, +$(id).value || 0);
-  return {
+  const p = {
     type: document.querySelector('input[name=type]:checked').value,
     wN: Math.round(Math.min(16, Math.max(4, v('wN')))), wD: Math.max(40, v('wD')), wIn: Math.min(80, Math.max(10, v('wIn'))), wH: Math.max(1, v('wH')),
     wAlt: Math.min(80, v('wAlt')), base: $('base').value, aAlt: Math.min(90, v('aAlt')),
@@ -968,6 +1001,9 @@ function params() {
     pat: $('pat').value, pSize: Math.max(0.5, v('pSize')), pGap: Math.max(1, v('pGap')), pMargin: Math.max(0.3, v('pMargin')), pSides: $('pSides').value,
     mat: $('mat').value, col: $('col').value, light: $('lightBtn').getAttribute('aria-pressed') === 'true', tab: Math.max(2, v('tab')), fold: $('foldMode').value, bedW: v('bedW'), bedH: v('bedH'),
   };
+  // the limit: shorter points than this would overlap themselves when laid flat
+  if (p.type === 'advent') { const mn = advMinLen(p); if (p.len < mn) { p.lenSet = p.len; p.len = mn; } }
+  return p;
 }
 // put saved settings back into the controls
 function writeParams(q) {
@@ -984,12 +1020,17 @@ function writeParams(q) {
   for (const r of document.querySelectorAll('input[type=range][data-for]')) r.value = $(r.dataset.for).value;
 }
 // recommendations from the paper and the star size
-function advice(p, D) {
+function advice(p, D, pieces) {
   const m = PAPERS[p.mat], minBridge = Math.max(1.5, 6 * m.t), minTab = Math.max(5, Math.min(15, D / 45)), notes = [];
   if (D > m.maxD) notes.push(['bad', `Ø ${Math.round(D)} mm is large for ${m.name} (up to about ${m.maxD} mm) – it may sag. Use thicker card or make the star smaller.`]);
   if (p.pat !== 'none' && p.pMargin < minBridge) notes.push(['warn', `Solid border ${p.pMargin} mm is thin for this paper – keep at least ${f(minBridge)} mm or it may tear along the folds.`]);
   if (['dots', 'grad', 'stars'].includes(p.pat) && p.pGap - p.pSize < minBridge) notes.push(['warn', `Bridges between the cut-outs are ${f(p.pGap - p.pSize)} mm – keep at least ${f(minBridge)} mm (more spacing or smaller cut-outs).`]);
   if (p.pat !== 'none' && p.pMargin < tabBorder(p)) notes.push(['note', `ⓘ Solid border ${p.pMargin} mm is narrower than the tabs (${p.tab} mm): where a tab is glued under a face, the border there is kept at ${f(tabBorder(p))} mm automatically.`]);
+  if (p.lenSet) notes.push(['bad', `Point length ${p.lenSet} mm is too short for a ${p.edge} mm base edge: laid flat, a point would overlap itself. Made with ${p.len} mm, the shortest that works – or shorten the base edge.`]);
+  if (p.type === 'window' && pieces) {
+    const bad = [...new Set(pieces.map(pc => pc.net))].some(nt => overlaps(nt.poly));
+    if (bad) notes.push(['bad', 'A piece overlaps itself when laid flat – the star is too deep for this inner Ø. Make it less deep or the inner Ø larger.']);
+  }
   if (p.tab < minTab) notes.push(['warn', `Tabs ${p.tab} mm are narrow for this size – about ${Math.round(minTab)} mm glue better.`]);
   return { m, minBridge, minTab, notes };
 }
@@ -1014,7 +1055,7 @@ function render() {
   const L = layout(p, !fullNest); last = { p, L };
   clearTimeout(nestTimer);
   if (!fullNest) nestTimer = setTimeout(() => { fullNest = true; try { render(); } finally { fullNest = false; } }, 350);
-  const D = p.type === 'window' ? p.wD : 2 * L.S.T, A = advice(p, D);
+  const D = p.type === 'window' ? p.wD : 2 * L.S.T, A = advice(p, D, L.pieces);
   $('matInfo').innerHTML = `<div class="row"><span>Thickness</span><b>≈ ${A.m.t} mm</b></div><div class="row"><span>Good up to</span><b>Ø ${A.m.maxD} mm</b></div>` +
     `<div class="row"><span>Bridges / borders</span><b>≥ ${f(A.minBridge)} mm</b></div><div class="row"><span>Tabs</span><b>≈ ${Math.round(A.minTab)} mm</b></div>` +
     `<p>Light: ${A.m.light}.</p><p>${A.m.fold}</p><p class="desc">Guide values – cut a test strip first. Light only with LEDs.</p>`;
