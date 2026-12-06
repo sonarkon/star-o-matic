@@ -107,9 +107,19 @@
     #output { border-left: 0; border-top: 1px solid var(--line); }
   }
   @media (max-width: 720px) {
-    body { grid-template-columns: 1fr; grid-template-rows: auto auto 60vh auto; grid-template-areas: "header" "design" "view" "output"; }
+    body { grid-template-columns: 1fr; grid-template-rows: auto auto 65vh auto; grid-template-rows: auto auto 65svh auto; grid-template-areas: "header" "design" "view" "output"; }
+    #view { min-height: 0; }
     header { flex-wrap: wrap; }
     #design { max-height: none; border-right: 0; }
+    /* phones: views and icons on one row, the explode slider on its own row below */
+    .toolbar { left: 8px; right: 8px; top: 8px; flex-wrap: wrap; gap: 8px; }
+    .tools { display: contents; }
+    .toolbar .seg { margin-right: auto; }
+    #explodeBar { flex: 1 1 100%; order: 3; }
+    #explodeBar input[type=range] { flex: 1; width: auto; min-width: 0; }
+    .seg.small label { padding: 6px 11px; }
+    .hint { display: none; }
+    #sheet, #plan { padding: 56px 10px 16px; }
   }
 </style>
 </head>
