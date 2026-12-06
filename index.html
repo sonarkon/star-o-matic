@@ -371,17 +371,27 @@ function adventStar(p) {
   }));
   return { F, T, kinds, main: B.main, edges: B.edges, openSides: B.main, points: F.length - 1, base: BASES[p.base].name };
 }
-// A tab glued onto a face must stay inside it: at a corner with angle `ang` (between the
-// tab's edge and the face's other edge) its end is drawn in by width / tan(ang), and its corner
-// keeps 1.5 mm clear of that other edge – measured across it, as the next face folds there and a
-// tab corner lying in the fold blocks it at sharp corners. Where an edge is too short for that,
-// the tab gets narrower instead of sticking out.
+// A tab glued onto a face must stay inside it. At a corner with angle `ang` (between the tab's
+// edge and the face's other edge) its end runs parallel to that other edge, 1.5 mm off it: the
+// next face folds there, so the end keeps the same small gap all along instead of a sharp corner
+// reaching into the fold – and the tab is as large as it can be. `baseFor` is where the end
+// starts on the fold, `insetFor` where it reaches the tab's outer edge (width / tan(ang) further).
+// At right or obtuse corners the end is square. `strip`: the other edge carries a tab of its own
+// that wide – stay clear of that too. Where an edge is too short, the tab gets narrower instead.
 const TAB_CLEAR = 1.5;
-// `strip`: the other edge carries a tab of its own that width – stay clear of that too
-const insetFor = (ang, w, strip = 0) => ang >= Math.PI / 2 - 1e-6 ? TAB_CLEAR + strip : w / Math.tan(Math.max(ang, 0.02)) + (TAB_CLEAR + strip) / Math.sin(Math.max(ang, 0.02));
-function fitTab(L, i0, i1, w) {
-  const k = i0 + i1 > 0.85 * L ? 0.85 * L / (i0 + i1) : 1;
-  return [i0 * k, i1 * k, w * k];
+// (at an obtuse corner the other edge runs away from the tab; only a strip along it still needs
+// the distance measured across it)
+const baseFor = (ang, strip = 0) => ang >= Math.PI / 2 - 1e-6 ? (strip ? (TAB_CLEAR + strip) / Math.max(Math.sin(ang), 0.3) : TAB_CLEAR) : (TAB_CLEAR + strip) / Math.sin(Math.max(ang, 0.02));
+const insetFor = (ang, w, strip = 0) => ang >= Math.PI / 2 - 1e-6 ? baseFor(ang, strip) : w / Math.tan(Math.max(ang, 0.02)) + baseFor(ang, strip);
+// too long for its edge: the tab gets narrower (its ends draw in less) while the gaps at the
+// folds (b0, b1) stay; only if those alone don't fit does everything shrink
+function fitTab(L, i0, i1, w, b0 = 0, b1 = 0) {
+  const room = 0.85 * L;
+  if (i0 + i1 <= room) return [i0, i1, w, 1];
+  const slope = (i0 - b0 + i1 - b1) / w, w2 = slope > 1e-9 ? (room - b0 - b1) / slope : w;
+  if (w2 >= Math.min(w, 2)) return [b0 + (i0 - b0) * w2 / w, b1 + (i1 - b1) * w2 / w, w2, 1];
+  const k = room / (i0 + i1);
+  return [i0 * k, i1 * k, w * k, k];
 }
 // base tabs: wide enough for a fastener hole when the points are clipped together
 const clipped = p => p.conn === 'clip';
@@ -397,17 +407,17 @@ function pointNet(n, s, a, p) {
   const alpha = 2 * Math.asin(a / 2 / s), start = Math.PI / 2 - n * alpha / 2, tw = p.tab;
   const B = []; for (let k = 0; k <= n; k++) B.push([s * Math.cos(start + k * alpha), s * Math.sin(start + k * alpha)]);
   const A = [0, 0];
-  const tab = (P, R, inset, width = tw) => {
+  const tab = (P, R, inset, width, base) => {
     const dx = R[0] - P[0], dy = R[1] - P[1], L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L, nx = uy, ny = -ux;
-    const [i0, i1, w] = fitTab(L, inset[0], inset[1], width);
-    return [[P[0] + ux * i0 + nx * w, P[1] + uy * i0 + ny * w], [R[0] - ux * i1 + nx * w, R[1] - uy * i1 + ny * w]];
+    const [i0, i1, w, k] = fitTab(L, inset[0], inset[1], width, base[0], base[1]), b0 = base[0] * k, b1 = base[1] * k;
+    return [[P[0] + ux * b0, P[1] + uy * b0], [P[0] + ux * i0 + nx * w, P[1] + uy * i0 + ny * w], [R[0] - ux * i1 + nx * w, R[1] - uy * i1 + ny * w], [R[0] - ux * b1, R[1] - uy * b1]];
   };
   // side tab: glued under the neighbouring triangle (apex angle alpha, base angles beta);
   // base walls: folded inward at the core face, drawn in by the face's corner angle
   const beta = (Math.PI - alpha) / 2, corner = Math.PI - 2 * Math.PI / n, wb = baseTabW(p), ib = wb / Math.tan(corner / 2) + 0.5;
-  const poly = [A], side = tab(A, B[0], [insetFor(alpha, tw), insetFor(beta, tw)]);
-  poly.push(side[0], side[1], B[0]);
-  for (let k = 0; k < n; k++) { const t = tab(B[k], B[k + 1], [ib, ib], wb); poly.push(t[0], t[1], B[k + 1]); }
+  const poly = [A], side = tab(A, B[0], [insetFor(alpha, tw), insetFor(beta, tw)], tw, [baseFor(alpha), baseFor(beta)]);
+  poly.push(...side, B[0]);
+  for (let k = 0; k < n; k++) { const t = tab(B[k], B[k + 1], [ib, ib], wb, [0.5, 0.5]); poly.push(...t, B[k + 1]); }
   const folds = [[A, B[0]]];
   for (let k = 1; k < n; k++) folds.push([A, B[k]]);
   for (let k = 0; k < n; k++) folds.push([B[k], B[k + 1]]);
@@ -460,11 +470,11 @@ function wGroups(p) {
 }
 function windowNets(p, back) {
   const { V, d, ang, n } = wAngles(p), tw = p.tab, C = [0, 0], rh = back && p.wHole > 0 ? p.wHole / 2 : 0;
-  const tab = (a, b, inside, i0, i1) => {
+  const tab = (a, b, inside, i0, i1, c0, c1) => {
     const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L;
     let nx = uy, ny = -ux; if ((inside[0] - a[0]) * nx + (inside[1] - a[1]) * ny > 0) { nx = -nx; ny = -ny; }
-    const [j0, j1, w] = fitTab(L, i0, i1, tw);
-    return [[a[0] + ux * j0 + nx * w, a[1] + uy * j0 + ny * w], [b[0] - ux * j1 + nx * w, b[1] - uy * j1 + ny * w]];
+    const [j0, j1, w, k] = fitTab(L, i0, i1, tw, Math.min(c0, i0), Math.min(c1, i1)), b0 = Math.min(c0, i0) * k, b1 = Math.min(c1, i1) * k;
+    return [[a[0] + ux * b0, a[1] + uy * b0], [a[0] + ux * j0 + nx * w, a[1] + uy * j0 + ny * w], [b[0] - ux * j1 + nx * w, b[1] - uy * j1 + ny * w], [b[0] - ux * b1, b[1] - uy * b1]];
   };
   const angAt = (q, a, b) => { const u = [a[0] - q[0], a[1] - q[1]], v = [b[0] - q[0], b[1] - q[1]]; return Math.acos(Math.max(-1, Math.min(1, (u[0] * v[0] + u[1] * v[1]) / (Math.hypot(...u) * Math.hypot(...v))))); };
   const pattern = !back || p.pSides === 'both';
@@ -487,10 +497,16 @@ function windowNets(p, back) {
     const angV = Math.acos(Math.max(-1, Math.min(1, (d0 * d0 + e * e - dp * dp) / (2 * d0 * e))));
     // at the inner corner the front's edge tab is glued into the same corner of the back (and on the
     // front, the back's rim and that tab lie against it): the side tab keeps clear of a whole tab width
-    const side = tab(rh ? at(P[0], rh) : C, P[0], P[1], insetFor(ang[kp], tw), insetFor(angV, tw, tw)); poly.push(side[0], side[1], P[0]);
+    // near the centre the tab also stays inside the piece's free wedge there (the gap between its first and last edge)
+    const aC = Math.min(ang[kp], 2 * Math.PI - span - 0.05);
+    const side = tab(rh ? at(P[0], rh) : C, P[0], P[1], insetFor(aC, tw), insetFor(angV, tw, tw), baseFor(aC), baseFor(angV, tw)); poly.push(...side, P[0]);
     for (let j = 0; j < m; j++) {
       // edge tabs: glued onto the back's matching triangle (same angles as this one)
-      if (!back) { const t = tab(P[j], P[j + 1], C, Math.max(inset(j), insetFor(angAt(P[j], C, P[j + 1]), tw)), Math.max(inset(j + 1), insetFor(angAt(P[j + 1], C, P[j]), tw))); poly.push(t[0], t[1]); }
+      if (!back) {
+        const a0 = angAt(P[j], C, P[j + 1]), a1 = angAt(P[j + 1], C, P[j]);
+        const t = tab(P[j], P[j + 1], C, Math.max(inset(j), insetFor(a0, tw)), Math.max(inset(j + 1), insetFor(a1, tw)), baseFor(a0), baseFor(a1));
+        poly.push(...t);
+      }
       poly.push(P[j + 1]);
     }
     const from = q => rh ? at(q, rh) : C, folds = [];
@@ -796,12 +812,12 @@ function pieces3d(p) {
   };
   // a tab on the edge a→b, folded towards the point `to` (in the plane through the edge and that point)
   const tw = p.tab;
-  const tab3 = (a, b, to, i0, i1, width = tw) => {
+  const tab3 = (a, b, to, i0, i1, width = tw, c0 = 0, c1 = 0) => {
     const e = sub(b, a), L = Math.hypot(...e), u = e.map(v => v / L);
     const w = sub(to, a), along = dot(w, u), dv = norm(w.map((v, i) => v - u[i] * along));
-    const [j0, j1, wd] = fitTab(L, i0, i1, width);
-    const A = a.map((v, i) => v + u[i] * j0), B = b.map((v, i) => v - u[i] * j1);
-    return [A, B, B.map((v, i) => v + dv[i] * wd), A.map((v, i) => v + dv[i] * wd)];
+    const [j0, j1, wd, k] = fitTab(L, i0, i1, width, c0, c1);
+    const at = (t, h) => a.map((v, i) => v + u[i] * t + dv[i] * h);
+    return [at(c0 * k, 0), at(L - c1 * k, 0), at(L - j1, wd), at(j0, wd)];
   };
   const ang3 = (q, a, b) => { const u = norm(sub(a, q)), v = norm(sub(b, q)); return Math.acos(Math.max(-1, Math.min(1, dot(u, v)))); };
   if (p.type === 'window') {
@@ -813,10 +829,11 @@ function pieces3d(p) {
         for (let k = k0; k < k1; k++) { const a = V[k % n], b = V[(k + 1) % n]; tris3.push([[0, 0, side * p.wH], [a[0], a[1], 0], [b[0], b[1], 0]]); }
         const mid = V[Math.floor((k0 + k1) / 2) % n], dir = norm([mid[0], mid[1], 0]), apex = [0, 0, side * p.wH];
         // the side tab goes under the neighbouring piece; the front's edge tabs onto the back
-        const tabs = [tab3(apex, v3(k0), v3(k0 - 1), insetFor(ang3(apex, v3(k0), v3(k0 - 1)), tw), insetFor(ang3(v3(k0), apex, v3(k0 - 1)), tw, tw))];
+        const sa = ang3(apex, v3(k0), v3(k0 - 1)), sb = ang3(v3(k0), apex, v3(k0 - 1));
+        const tabs = [tab3(apex, v3(k0), v3(k0 - 1), insetFor(sa, tw), insetFor(sb, tw, tw), tw, baseFor(sa), baseFor(sb, tw))];
         if (side > 0) for (let k = k0; k < k1; k++) {
           const a = v3(k), b = v3(k + 1), c = [0, 0, -p.wH];
-          tabs.push(tab3(a, b, c, insetFor(ang3(a, b, c), tw), insetFor(ang3(b, a, c), tw)));
+          tabs.push(tab3(a, b, c, insetFor(ang3(a, b, c), tw), insetFor(ang3(b, a, c), tw), tw, baseFor(ang3(a, b, c)), baseFor(ang3(b, a, c))));
         }
         push(tris3, nets[side][gi], [dir[0] * R * 0.25, dir[1] * R * 0.25, side * R * 0.7], (side > 0 ? 0 : 2) + gi, tabs);
       }
@@ -832,17 +849,18 @@ function pieces3d(p) {
       const studs = [];
       // base walls fold inward into the plane halfway between this face and its neighbour (back to back
       // with the neighbour's wall); the side tab goes inside the point, under its neighbouring triangle
-      const tabs = [tab3(fc.tip, fc.pts[0], fc.pts[np - 1], insetFor(ang3(fc.tip, fc.pts[0], fc.pts[np - 1]), tw), insetFor(ang3(fc.pts[0], fc.tip, fc.pts[np - 1]), tw))];
+      const ta = ang3(fc.tip, fc.pts[0], fc.pts[np - 1]), tb = ang3(fc.pts[0], fc.tip, fc.pts[np - 1]);
+      const tabs = [tab3(fc.tip, fc.pts[0], fc.pts[np - 1], insetFor(ta, tw), insetFor(tb, tw), tw, baseFor(ta), baseFor(tb))];
       const wb = baseTabW(p), ib = wb / Math.tan((Math.PI - 2 * Math.PI / np) / 2) + 0.5;
       for (let j = 0; j < np; j++) {
         const a = fc.pts[j], b = fc.pts[(j + 1) % np];
         const g = S.F.find(o => o !== fc && o.pts.some(q => key(q) === key(a)) && o.pts.some(q => key(q) === key(b)));
         const mid = a.map((v, i) => (v + b[i]) / 2), dir = norm(fc.n.map((v, i) => -(v + (g ? g.n[i] : v)) - fc.n[i] * 0.08));
-        const t4 = tab3(a, b, mid.map((v, i) => v + dir[i] * 10), ib, ib, wb);
+        const t4 = tab3(a, b, mid.map((v, i) => v + dir[i] * 10), ib, ib, wb, 0.5, 0.5);
         tabs.push(t4);
         // fastener heads (shown when exploded): once per joint, at the holes
         if (clipped(p) && g && !g.open && S.F.indexOf(g) > i) {
-          const L = Math.hypot(...sub(b, a)), u = norm(sub(b, a)), dv = norm(sub(t4[3], t4[0]));
+          const L = Math.hypot(...sub(b, a)), u = norm(sub(b, a)), o = sub(t4[3], t4[0]), dv = norm(o.map((v, k) => v - u[k] * dot(o, u)));
           for (const t of clipSpots(L, p)) studs.push(a.map((v, k) => v + u[k] * t + dv[k] * wb / 2));
         }
       }
